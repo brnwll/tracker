@@ -17,7 +17,27 @@
 </head>
 <body>
   <div class="app">
-    <div id="scroller"></div>
+    <div id="list" class="view">
+      <div id="scroller"></div>
+    </div>
+    <div id="chart" class="view" hidden>
+      <div class="chead">
+        <div class="ctitle">
+          <span class="lbl">WEIGHT <small>(lbs)</small></span>
+          <span class="legend"><i class="lg-hi"></i>TARGET <i class="lg-lo"></i>&minus;10 <i class="lg-w"></i>ACTUAL</span>
+        </div>
+        <div id="cstat" class="cstat"></div>
+      </div>
+      <div id="chartbox" class="chartbox"></div>
+    </div>
+    <nav class="footer">
+      <button type="button" class="tab" data-view="list" aria-label="List">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="7" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="5" cy="17" r="1.4"/><path d="M9 7h11M9 12h11M9 17h11"/></svg>
+      </button>
+      <button type="button" class="tab" data-view="chart" aria-label="Chart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M4 15l5-5 4 3 7-7"/></svg>
+      </button>
+    </nav>
   </div>
 
   <div id="sheet" class="sheet" hidden>

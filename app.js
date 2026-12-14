@@ -344,6 +344,97 @@ panel.addEventListener('submit', e => {
   render();
 });
 
+
+/* ================= chart ================= */
+const chartView = $('#chart'), listView = $('#list'), chartbox = $('#chartbox');
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const BAND = 10; // target range extends this far below the target
+
+function renderChart() {
+  if (chartView.hidden) return;
+  buildRows();
+  const W = chartbox.clientWidth, H = chartbox.clientHeight;
+  if (!W || !H) return;
+
+  const lastI = rows.length - 1;
+  const pts = rows.filter(r => !r.future && r.w != null).map(r => ({ i: r.i, w: r.w, over: r.w > r1(r.target) }));
+  const ws = pts.map(p => p.w);
+  const lo = Math.floor((Math.min(CONFIG.goalWeight - BAND, ...ws) - 2) / 10) * 10;
+  const hi = Math.ceil((Math.max(CONFIG.startTarget, ...ws) + 2) / 5) * 5;
+
+  const pad = { l: 34, r: 14, t: 14, b: 26 };
+  const X = i => pad.l + (i / lastI) * (W - pad.l - pad.r);
+  const Y = v => pad.t + (hi - v) / (hi - lo) * (H - pad.t - pad.b);
+  const f = n => n.toFixed(1);
+  const tgt = i => rows[i].target;
+
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight chart">`;
+
+  // grid + y labels
+  for (let v = Math.ceil(lo / 10) * 10; v <= hi; v += 10) {
+    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${f(Y(v))}" y2="${f(Y(v))}" stroke="#20262d"/>`;
+    s += `<text x="${pad.l - 6}" y="${f(Y(v) + 4)}" text-anchor="end" font-size="12" fill="#6f7a86">${v}</text>`;
+  }
+  // month ticks
+  rows.forEach(r => {
+    if (r.d.getDate() !== 1) return;
+    const x = f(X(r.i));
+    s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${H - pad.b}" stroke="#1d2329"/>`;
+    s += `<text x="${x}" y="${H - pad.b + 17}" text-anchor="middle" font-size="12" fill="#6f7a86">${MON[r.d.getMonth()]}</text>`;
+  });
+
+  // target range: corners at start, goal and end
+  const keys = [...new Set([0, Math.min(goalIdx, lastI), lastI])];
+  const upper = keys.map(i => `${f(X(i))},${f(Y(tgt(i)))}`);
+  const lower = keys.map(i => `${f(X(i))},${f(Y(tgt(i) - BAND))}`);
+  s += `<polygon points="${upper.join(' ')} ${lower.reverse().join(' ')}" fill="#1e2a35"/>`;
+  s += `<polyline points="${upper.join(' ')}" fill="none" stroke="#ff6b66" stroke-width="1.25"/>`;
+  s += `<polyline points="${keys.map(i => `${f(X(i))},${f(Y(tgt(i) - BAND))}`).join(' ')}" fill="none" stroke="#7fa37f" stroke-width="1.25"/>`;
+
+  // today
+  if (todayIdx >= 0 && todayIdx <= lastI) {
+    const x = f(X(todayIdx));
+    s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${H - pad.b}" stroke="#7fb2e0" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
+  }
+
+  // goal marker
+  if (goalIdx <= lastI) {
+    const gx = X(goalIdx), gy = Y(CONFIG.goalWeight);
+    s += `<circle cx="${f(gx)}" cy="${f(gy)}" r="4" fill="#e9c46a"/>`;
+    s += `<text x="${f(gx - 8)}" y="${f(gy - 9)}" text-anchor="end" font-size="13" font-weight="600" fill="#e9c46a">${shortDate(rows[goalIdx].d)} · ${CONFIG.goalWeight}</text>`;
+  }
+
+  // actual weight
+  if (pts.length) {
+    const line = pts.map(p => `${f(X(p.i))},${f(Y(p.w))}`).join(' ');
+    s += `<polyline points="${line}" fill="none" stroke="#14181d" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s += `<polyline points="${line}" fill="none" stroke="#f2f5f8" stroke-width="2.75" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = pts[pts.length - 1];
+    s += `<circle cx="${f(X(last.i))}" cy="${f(Y(last.w))}" r="4.5" fill="${last.over ? '#ff6b66' : '#7fa37f'}" stroke="#f2f5f8" stroke-width="2"/>`;
+  }
+  s += '</svg>';
+  chartbox.innerHTML = s;
+
+  // latest weight vs today's target
+  const last = pts[pts.length - 1];
+  const tIdx = Math.min(Math.max(todayIdx, 0), lastI);
+  $('#cstat').innerHTML = last
+    ? `<b class="${last.over ? 'over' : ''}">${last.w.toFixed(1)}</b><span>target ${r1(tgt(tIdx)).toFixed(1)}</span>`
+    : `<b>–</b><span>target ${r1(tgt(tIdx)).toFixed(1)}</span>`;
+}
+
+/* ================= views ================= */
+const VIEW_KEY = CONFIG.storageKey + '.view';
+function setView(v) {
+  listView.hidden = v !== 'list';
+  chartView.hidden = v !== 'chart';
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.view === v)));
+  try { localStorage.setItem(VIEW_KEY, v); } catch {}
+  if (v === 'chart') renderChart();
+  else { render(); scrollToToday(); }
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
+
 /* ================= misc ================= */
 let toastTimer;
 function toast(msg) {
@@ -356,17 +447,19 @@ function toast(msg) {
 
 // new day while the app was in the background
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && keyOf(today()) !== todayKey) { render(); scrollToToday(); }
+  if (!document.hidden && keyOf(today()) !== todayKey) { render(); scrollToToday(); renderChart(); }
 });
 
 let resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(render, 120);
+  resizeTimer = setTimeout(() => { render(); renderChart(); }, 120);
 });
 
+let startView = 'list';
+try { if (localStorage.getItem(VIEW_KEY) === 'chart') startView = 'chart'; } catch {}
 render();
-requestAnimationFrame(scrollToToday);
+requestAnimationFrame(() => setView(startView));
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

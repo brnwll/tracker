@@ -6,6 +6,7 @@
 :root {
   color-scheme: dark;
   --dw: 84px;            /* date column width */
+  --fh: 44px;            /* footer height, above the home indicator */
   --rh: 46px;            /* row height (keep in sync with ROW_H in app.js) */
   --hh: 78px;            /* header height */
   --bg: #14181d;
@@ -53,8 +54,15 @@ body {
 
 .app { position: fixed; inset: 0; }
 
-/* date-column strip so it runs to the bottom of the screen */
-.app::before {
+.view {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  bottom: calc(var(--fh) + var(--sab));
+}
+.view[hidden] { display: none; }
+
+/* date-column strip so it runs to the bottom of the list */
+#list::before {
   content: "";
   position: absolute;
   left: 0; top: 0; bottom: 0;
@@ -70,7 +78,6 @@ body {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
   scrollbar-width: none;
-  padding-bottom: var(--sab);
 }
 #scroller::-webkit-scrollbar { display: none; }
 
@@ -333,3 +340,71 @@ body {
   z-index: 20;
 }
 .toast[hidden] { display: none; }
+
+/* ---------- footer ---------- */
+.footer {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: calc(var(--fh) + var(--sab));
+  padding-bottom: var(--sab);
+  display: flex;
+  background: var(--head);
+  border-top: 1px solid var(--head-line);
+  z-index: 5;
+}
+.tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--label);
+  font: inherit;
+}
+.tab svg {
+  width: 24px; height: 24px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab svg path { fill: none; }
+.tab[aria-pressed="true"] { color: var(--accent); }
+
+/* ---------- chart ---------- */
+#chart { display: flex; flex-direction: column; background: var(--bg); }
+#chart[hidden] { display: none; }
+.chead {
+  flex: none;
+  height: calc(var(--hh) + var(--sat));
+  padding: var(--sat) 14px 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  background: var(--head);
+  border-bottom: 1px solid var(--head-line);
+}
+.ctitle { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; }
+.ctitle .lbl { align-items: flex-start; padding: 0; display: block; }
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  letter-spacing: .06em;
+  color: var(--label);
+}
+.legend i { display: inline-block; width: 14px; height: 0; border-top: 1.5px solid; margin-left: 4px; }
+.legend i:first-child { margin-left: 0; }
+.legend .lg-hi { border-color: var(--red); }
+.legend .lg-lo { border-color: var(--check); }
+.legend .lg-w { border-top: 3px solid var(--ink); border-radius: 2px; }
+.cstat { text-align: right; padding-bottom: 10px; line-height: 1.1; }
+.cstat b { display: block; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cstat b.over { color: var(--red); }
+.cstat span { font-size: 13px; color: var(--label); letter-spacing: .04em; }
+.chartbox { flex: 1; min-height: 0; position: relative; }
+.chartbox svg { position: absolute; inset: 0; display: block; }
