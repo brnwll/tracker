@@ -6,6 +6,7 @@ const CONFIG = {
   startTarget: 210,      // target weight on the first day (lbs)
   lossPerWeek: 2,        // target falls this much per week, a little each day
   goalWeight: 165,       // rows run until the target reaches this weight
+  priorStreak: [0, 2, 0, 0], // days already in each chain before the start date, by column
   longPressMs: 450,
   storageKey: 'tracker.v1',
 };
@@ -152,6 +153,15 @@ function chain(h) {
       up[j] = true;
     }
   }
+  // a chain carried in from before the start date enters at the top
+  if (CONFIG.priorStreak[h] > 0) {
+    let j = 0;
+    while (j < n && st[j] === SKIP) j++;
+    if (j < n && st[j] === HIT) {
+      for (let m = 0; m < j; m++) up[m] = dn[m] = true;
+      up[j] = true;
+    }
+  }
   return { up, dn };
 }
 
@@ -161,9 +171,9 @@ function streak(h) {
     const s = eff(rows[i], h);
     if (s === HIT) count++;
     else if (s === SKIP || s === NONE) continue; // NONE only happens on today
-    else break;
+    else return count;
   }
-  return count;
+  return count + (CONFIG.priorStreak[h] || 0); // unbroken back to the start
 }
 
 /* ================= render ================= */
