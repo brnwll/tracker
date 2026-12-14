@@ -10,7 +10,7 @@ Data is stored only on the device (localStorage). Nothing is sent anywhere, and 
 - Past days you didn't touch count as skips. Only a Miss breaks a chain.
 
 ## Settings
-These are at the top of `app.js` (`CONFIG`): start date, starting target, weekly loss and number of upcoming days shown.
+These are at the top of `app.js` (`CONFIG`): start date, starting target, weekly loss and goal weight. Rows run from the start date until the target reaches the goal weight, and the goal row is highlighted.
 
 ## Deploy (GitHub Pages)
 1. Push these files to the root of the `tracker` repo.

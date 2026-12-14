@@ -5,7 +5,7 @@ const CONFIG = {
   start: '2026-12-14',   // first day in the app
   startTarget: 210,      // target weight on the first day (lbs)
   lossPerWeek: 2,        // target falls this much per week, a little each day
-  futureDays: 7,         // upcoming days shown (read-only) below today
+  goalWeight: 165,       // rows run until the target reaches this weight
   longPressMs: 450,
   storageKey: 'tracker.v1',
 };
@@ -16,42 +16,45 @@ const ROW_H = 46;  // keep in sync with --rh in styles.css
 const NONE = 0, HIT = 1, MISS = 2, SKIP = 3;
 
 /* ================= icons ================= */
-const NO = '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#c0392b" stroke-width="1.9"/>' +
-           '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#c0392b" stroke-width="1.9"/>';
+const NO = '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
+           '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>';
 
 /* Four habits, identified only by position and icon. */
 const ICONS = [
   '<svg viewBox="0 0 24 24">' +
-    '<path d="M3.6 10.6C4 5.9 9.2 3.3 14.1 4.3c4.8 1 6.9 4.8 5.6 8.8-1 3.3-2 7.2-6.6 7.3-3.1.1-4.8-1.9-6.7-3.4-2-1.7-3-3.3-2.8-6.4z" fill="#7b2d22" stroke="#efd2b2" stroke-width="1.7"/>' +
+    '<path d="M3.6 10.6C4 5.9 9.2 3.3 14.1 4.3c4.8 1 6.9 4.8 5.6 8.8-1 3.3-2 7.2-6.6 7.3-3.1.1-4.8-1.9-6.7-3.4-2-1.7-3-3.3-2.8-6.4z" fill="#8a3427" stroke="#efd2b2" stroke-width="1.7"/>' +
     '<path d="M7.6 9.4c2.1-1 3.7.5 5.8-.5M8.6 13.6c1.9-.6 3.1.6 5.2-.2" stroke="#c36f5c" stroke-width="1.1" fill="none" stroke-linecap="round"/>' +
     '<circle cx="15.8" cy="14.3" r="2" fill="#f6ead8" stroke="#d6bf9f" stroke-width=".8"/>' +
   '</svg>',
   '<svg viewBox="0 0 24 24">' +
-    '<rect x="7" y="8.6" width="8" height="9.6" rx="1.4" fill="#f3c25b" stroke="#6b5a3a" stroke-width="1.1"/>' +
-    '<path d="M15 10.8h1.3a1.8 1.8 0 0 1 0 3.6H15" fill="none" stroke="#6b5a3a" stroke-width="1.1"/>' +
-    '<path d="M6.7 9.1c-.2-1.5 1-2.3 2.1-2 .5-1 2-1.2 2.8-.5.9-.6 2.5-.1 2.6 1.1.8.1 1.2.7 1.1 1.4z" fill="#fff" stroke="#6b5a3a" stroke-width=".9"/>' +
+    '<rect x="7" y="8.6" width="8" height="9.6" rx="1.4" fill="#f3c25b"/>' +
+    '<path d="M15 10.8h1.3a1.8 1.8 0 0 1 0 3.6H15" fill="none" stroke="#f3c25b" stroke-width="1.2"/>' +
+    '<path d="M6.7 9.1c-.2-1.5 1-2.3 2.1-2 .5-1 2-1.2 2.8-.5.9-.6 2.5-.1 2.6 1.1.8.1 1.2.7 1.1 1.4z" fill="#fff"/>' +
     NO +
   '</svg>',
   '<svg viewBox="0 0 24 24">' +
-    '<rect x="8.3" y="4.9" width="7.4" height="14.2" rx="1.6" fill="#2f3a44"/>' +
-    '<rect x="9.2" y="6.5" width="5.6" height="10.4" rx=".5" fill="#9fc3e6"/>' +
+    '<rect x="8.3" y="4.9" width="7.4" height="14.2" rx="1.6" fill="#cfd6dd"/>' +
+    '<rect x="9.2" y="6.5" width="5.6" height="10.4" rx=".5" fill="#5f87ad"/>' +
     NO +
   '</svg>',
   '<svg viewBox="0 0 24 24">' +
-    '<text x="12" y="14.7" text-anchor="middle" font-size="6.9" font-weight="800" font-family="-apple-system,system-ui,sans-serif" fill="#2f3a44">18+</text>' +
+    '<text x="12" y="14.7" text-anchor="middle" font-size="6.9" font-weight="800" font-family="-apple-system,system-ui,sans-serif" fill="#cfd6dd">18+</text>' +
     NO +
   '</svg>',
 ];
 
 const MARK = {
-  [HIT]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#9dbc9d"/>' +
-         '<path d="M7.4 12.3l3.1 3.1 6.1-6.4" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  [MISS]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6" fill="#fff" stroke="#d64541" stroke-width="2"/>' +
-          '<path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8" stroke="#d64541" stroke-width="2.4" stroke-linecap="round"/></svg>',
-  [SKIP]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.3" fill="#fff" stroke="#aab4be" stroke-width="1.5"/>' +
-          '<path d="M9.6 12h4.8" stroke="#aab4be" stroke-width="1.5" stroke-linecap="round"/></svg>',
-  [NONE]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6" fill="#fff" stroke="#c4ccd4" stroke-width="1.5" stroke-dasharray="3 3"/></svg>',
+  [HIT]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#7fa37f"/>' +
+         '<path d="M7.4 12.3l3.1 3.1 6.1-6.4" fill="none" stroke="#14181d" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  [MISS]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6" fill="#14181d" stroke="#ff6b66" stroke-width="2"/>' +
+          '<path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8" stroke="#ff6b66" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  [SKIP]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.3" fill="#14181d" stroke="#56616c" stroke-width="1.5"/>' +
+          '<path d="M9.6 12h4.8" stroke="#56616c" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  [NONE]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6" fill="none" stroke="#56616c" stroke-width="1.5" stroke-dasharray="3 3"/></svg>',
 };
+
+const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+  '<path d="M5 4h12l-2.5 4L17 12H5z" fill="currentColor"/></svg>';
 
 /* ================= dates ================= */
 const DOW = ['Su', 'M', 'T', 'W', 'Th', 'F', 'Sa'];
@@ -98,14 +101,15 @@ function putDay(k, d) {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 /* ================= model ================= */
-let rows = [], todayIdx = -1, todayKey = '';
+let rows = [], todayIdx = -1, todayKey = '', goalIdx = 0;
 
 function buildRows() {
   const start = parseKey(CONFIG.start);
   const t = today();
   todayKey = keyOf(t);
   todayIdx = daysBetween(start, t);
-  const last = Math.max(todayIdx, 0) + CONFIG.futureDays;
+  goalIdx = Math.ceil((CONFIG.startTarget - CONFIG.goalWeight) * 7 / CONFIG.lossPerWeek);
+  const last = Math.max(todayIdx, goalIdx);
   rows = [];
   for (let i = 0; i <= last; i++) {
     const d = addDays(start, i);
@@ -113,7 +117,8 @@ function buildRows() {
     const day = getDay(k);
     rows.push({
       i, d, k,
-      target: CONFIG.startTarget - CONFIG.lossPerWeek * i / 7,
+      target: Math.max(CONFIG.goalWeight, CONFIG.startTarget - CONFIG.lossPerWeek * i / 7),
+      goal: i === goalIdx,
       w: day.w,
       h: ICONS.map((_, j) => day.h[j] || NONE),
       past: i < todayIdx,
@@ -179,12 +184,18 @@ function render() {
   html += '</div></div>';
 
   rows.forEach((r, i) => {
-    const cls = r.today ? ' today' : r.future ? ' future' : '';
+    const cls = (r.today ? ' today' : r.future ? ' future' : '') + (r.goal ? ' goal' : '');
     const tgt = r1(r.target);
     html += `<div class="row${cls}">`;
     html += `<div class="date"><b>${DOW[r.d.getDay()]}</b>${shortDate(r.d)}</div>`;
     html += '<div class="grid">';
-    html += `<div class="c tgt">${tgt.toFixed(1)}</div>`;
+    html += `<div class="c tgt">${r.goal && !r.future ? FLAG : ''}${tgt.toFixed(1)}</div>`;
+    if (r.future && r.goal) {
+      html += '<div class="c wt"></div>';
+      html += `<div class="goaltag">${FLAG}GOAL ${CONFIG.goalWeight}</div>`;
+      html += '</div></div>';
+      return;
+    }
     if (r.future) {
       html += '<div class="c wt"></div>';
     } else if (r.w == null) {
