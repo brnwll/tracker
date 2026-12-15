@@ -1,5 +1,5 @@
 // Bump VERSION whenever you change a file so phones pick up the update.
-const VERSION = 'tracker-v6';
+const VERSION = 'tracker-v7';
 const ASSETS = [
   './',
   'index.html',

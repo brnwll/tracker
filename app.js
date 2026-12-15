@@ -6,7 +6,7 @@ const CONFIG = {
   startTarget: 210,      // target weight on the first day (lbs)
   lossPerWeek: 2,        // target falls this much per week, a little each day
   goalWeight: 165,       // rows run until the target reaches this weight
-  priorStreak: [0, 2, 0, 0], // days already in each chain before the start date, by column
+  priorStreak: [0, 2], // days already in each chain before the start date, by column
   longPressMs: 450,
   storageKey: 'tracker.v1',
 };
@@ -20,7 +20,7 @@ const NONE = 0, HIT = 1, MISS = 2, SKIP = 3;
 const NO = '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
            '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>';
 
-/* Four habits, identified only by position and icon. */
+/* Habits, identified only by position and icon. */
 const ICONS = [
   '<svg viewBox="0 0 24 24">' +
     '<path d="M3.6 10.6C4 5.9 9.2 3.3 14.1 4.3c4.8 1 6.9 4.8 5.6 8.8-1 3.3-2 7.2-6.6 7.3-3.1.1-4.8-1.9-6.7-3.4-2-1.7-3-3.3-2.8-6.4z" fill="#8a3427" stroke="#efd2b2" stroke-width="1.7"/>' +
@@ -31,15 +31,6 @@ const ICONS = [
     '<rect x="7" y="8.6" width="8" height="9.6" rx="1.4" fill="#f3c25b"/>' +
     '<path d="M15 10.8h1.3a1.8 1.8 0 0 1 0 3.6H15" fill="none" stroke="#f3c25b" stroke-width="1.2"/>' +
     '<path d="M6.7 9.1c-.2-1.5 1-2.3 2.1-2 .5-1 2-1.2 2.8-.5.9-.6 2.5-.1 2.6 1.1.8.1 1.2.7 1.1 1.4z" fill="#fff"/>' +
-    NO +
-  '</svg>',
-  '<svg viewBox="0 0 24 24">' +
-    '<rect x="8.3" y="4.9" width="7.4" height="14.2" rx="1.6" fill="#cfd6dd"/>' +
-    '<rect x="9.2" y="6.5" width="5.6" height="10.4" rx=".5" fill="#5f87ad"/>' +
-    NO +
-  '</svg>',
-  '<svg viewBox="0 0 24 24">' +
-    '<text x="12" y="14.7" text-anchor="middle" font-size="6.9" font-weight="800" font-family="-apple-system,system-ui,sans-serif" fill="#cfd6dd">18+</text>' +
     NO +
   '</svg>',
 ];
@@ -77,7 +68,7 @@ function today() {
 }
 
 /* ================= data ================= */
-// { "YYYY-MM-DD": { w: number|null, h: [state, state, state, state] } }
+// { "YYYY-MM-DD": { w: number|null, h: [state, ...] } }  (one state per habit)
 let data = load();
 
 function load() {
