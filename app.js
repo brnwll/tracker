@@ -2,11 +2,11 @@
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-14',   // first day in the app
-  startTarget: 210,      // target weight on the first day (lbs)
+  start: '2026-12-15',   // first day in the app
+  startTarget: 215,      // target weight on the first day (lbs)
   lossPerWeek: 2,        // target falls this much per week, a little each day
   goalWeight: 165,       // rows run until the target reaches this weight
-  priorStreak: [0, 2], // days already in each chain before the start date, by column
+  priorStreak: [0, 0], // days already in each chain before the start date, by column
   longPressMs: 450,
   storageKey: 'tracker.v1',
 };
