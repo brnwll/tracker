@@ -2,7 +2,7 @@
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-15',   // first day in the app
+  start: '2026-12-16',   // first day in the app
   startTarget: 215,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
@@ -468,8 +468,8 @@ function renderChart() {
   const upper = keys.map(i => `${f(X(i))},${f(Y(tgt(i)))}`);
   const lower = keys.map(i => `${f(X(i))},${f(Y(tgt(i) - BAND))}`);
   s += `<polygon points="${upper.join(' ')} ${lower.slice().reverse().join(' ')}" fill="#1e2a35"/>`;
-  s += `<polyline points="${upper.join(' ')}" fill="none" stroke="#ff6b66" stroke-width="1.25"/>`;
-  s += `<polyline points="${lower.join(' ')}" fill="none" stroke="#7fa37f" stroke-width="1.25"/>`;
+  s += `<polyline points="${upper.join(' ')}" fill="none" stroke="#ff6b66" stroke-width="1.25" stroke-dasharray="5 4" opacity=".85"/>`;
+  s += `<polyline points="${lower.join(' ')}" fill="none" stroke="#7fa37f" stroke-width="1.25" stroke-dasharray="5 4" opacity=".85"/>`;
 
   // today
   if (todayIdx >= 0 && todayIdx <= lastI) {

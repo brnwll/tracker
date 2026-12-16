@@ -426,8 +426,8 @@ body {
 }
 .legend i { display: inline-block; width: 14px; height: 0; border-top: 1.5px solid; margin-left: 4px; }
 .legend i:first-child { margin-left: 0; }
-.legend .lg-hi { border-color: var(--red); }
-.legend .lg-lo { border-color: var(--check); }
+.legend .lg-hi { border-color: var(--red); border-top-style: dashed; }
+.legend .lg-lo { border-color: var(--check); border-top-style: dashed; }
 .legend .lg-w { border-top: 3px solid var(--ink); border-radius: 2px; }
 .cstat { text-align: right; padding-bottom: 10px; line-height: 1.1; }
 .cstat b { display: block; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
