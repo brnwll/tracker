@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 const APP_DATE = '2026-12-16';
 
 /* ================= settings ================= */
@@ -23,11 +23,11 @@ const CONFIG = {
 const METRICS = [
   { key: 'w', label: 'WEIGHT', unit: '(lbs)', title: 'Weight', dec: true, min: 50, max: 600,
     fmt: v => v.toFixed(1), red: (v, r) => v > r1(r.target) },
-  { key: 'cal', label: 'CAL', unit: '(kcal)', title: 'Calories', min: 0, max: 20000,
+  { key: 'cal', label: 'CAL', unit: '(kcal)', title: 'Calories', min: 0, max: 20000, chain: true,
     fmt: v => String(v), red: v => v > CONFIG.calMax },
-  { key: 'pro', label: 'PROT', unit: '(g)', title: 'Protein (g)', min: 0, max: 1000,
+  { key: 'pro', label: 'PROT', unit: '(g)', title: 'Protein (g)', min: 0, max: 1000, chain: true,
     fmt: v => String(v), red: v => v < CONFIG.proteinMin },
-  { key: 'steps', label: 'STEPS', unit: '', title: 'Steps', min: 0, max: 200000,
+  { key: 'steps', label: 'STEPS', unit: '', title: 'Steps', min: 0, max: 200000, chain: true,
     fmt: v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v), red: v => v < CONFIG.stepsMin },
 ];
 
@@ -156,11 +156,19 @@ function eff(r, h) {
   return s === NONE && r.past ? SKIP : s;
 }
 
+/* A number column as chain states: met = hit, missed = miss, blank past day = skip. */
+function effMetric(r, m) {
+  if (r.future) return -1;
+  const v = r[m.key];
+  if (v == null) return r.past ? SKIP : NONE;
+  return m.red(v, r) ? MISS : HIT;
+}
+
 /* Chain: a hit links to the next hit when only skips lie between. */
-function chain(h) {
+function chainOf(state, prior = 0) {
   const n = rows.length;
   const up = new Array(n).fill(false), dn = new Array(n).fill(false);
-  const st = rows.map(r => eff(r, h));
+  const st = rows.map(state);
   for (let i = 0; i < n; i++) {
     if (st[i] !== HIT) continue;
     let j = i + 1;
@@ -172,7 +180,7 @@ function chain(h) {
     }
   }
   // a chain carried in from before the start date enters at the top
-  if (CONFIG.priorStreak[h] > 0) {
+  if (prior > 0) {
     let j = 0;
     while (j < n && st[j] === SKIP) j++;
     if (j < n && st[j] === HIT) {
@@ -183,16 +191,19 @@ function chain(h) {
   return { up, dn };
 }
 
-function streak(h) {
+function streakOf(state, prior = 0) {
   let count = 0;
   for (let i = Math.min(todayIdx, rows.length - 1); i >= 0; i--) {
-    const s = eff(rows[i], h);
+    const s = state(rows[i]);
     if (s === HIT) count++;
     else if (s === SKIP || s === NONE) continue; // NONE only happens on today
     else return count;
   }
-  return count + (CONFIG.priorStreak[h] || 0); // unbroken back to the start
+  return count + prior; // unbroken back to the start
 }
+
+const chain = h => chainOf(r => eff(r, h), CONFIG.priorStreak[h] || 0);
+const streak = h => streakOf(r => eff(r, h), CONFIG.priorStreak[h] || 0);
 
 /* ================= render ================= */
 const $ = s => document.querySelector(s);
@@ -202,10 +213,16 @@ function render() {
   const keepTop = scroller.scrollTop;
   buildRows();
   const chains = ICONS.map((_, h) => chain(h));
+  const mchains = {};
+  METRICS.forEach(m => { if (m.chain) mchains[m.key] = chainOf(r => effMetric(r, m)); });
 
   let html = '<div class="head"><div class="corner" data-act="info">DATE</div><div class="grid">';
   html += '<div class="lbl">TARGET<small>(lbs)</small></div>';
-  METRICS.forEach(m => { html += `<div class="lbl">${m.label}<small>${m.unit || '&nbsp;'}</small></div>`; });
+  METRICS.forEach(m => {
+    let st = '';
+    if (m.chain) { const n = streakOf(r => effMetric(r, m)); st = `<span class="streak${n ? ' live' : ''}">${n}</span>`; }
+    html += `<div class="lbl${m.chain ? ' chained' : ''}">${m.label}<small>${m.unit || '&nbsp;'}</small>${st}</div>`;
+  });
   ICONS.forEach((svg, h) => {
     const s = streak(h);
     html += `<div class="hicon">${svg}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
@@ -227,9 +244,19 @@ function render() {
     }
     METRICS.forEach(m => {
       const v = r[m.key];
-      if (r.future) html += '<div class="c"></div>';
-      else if (v == null) html += `<div class="c num none" data-act="m" data-m="${m.key}" data-i="${i}">-</div>`;
-      else html += `<div class="c num${m.red(v, r) ? ' over' : ''}" data-act="m" data-m="${m.key}" data-i="${i}">${m.fmt(v)}</div>`;
+      if (r.future) { html += '<div class="c"></div>'; return; }
+      const attrs = `data-act="m" data-m="${m.key}" data-i="${i}"`;
+      if (!m.chain) {
+        if (v == null) html += `<div class="c num none" ${attrs}>-</div>`;
+        else html += `<div class="c num${m.red(v, r) ? ' over' : ''}" ${attrs}>${m.fmt(v)}</div>`;
+        return;
+      }
+      const c = mchains[m.key];
+      const k = (c.up[i] ? ' up' : '') + (c.dn[i] ? ' dn' : '');
+      const inner = v == null
+        ? '<span class="dash">-</span>'
+        : `<span class="pill ${m.red(v, r) ? 'bad' : 'ok'}">${m.fmt(v)}</span>`;
+      html += `<div class="c num ch${v == null ? ' none' : ''}${k}" ${attrs}>${inner}</div>`;
     });
     ICONS.forEach((_, h) => {
       if (r.future) { html += '<div class="c hb"></div>'; return; }
