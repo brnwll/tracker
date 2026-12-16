@@ -4,12 +4,28 @@
 const CONFIG = {
   start: '2026-12-15',   // first day in the app
   startTarget: 215,      // target weight on the first day (lbs)
-  lossPerWeek: 2,        // target falls this much per week, a little each day
-  goalWeight: 165,       // rows run until the target reaches this weight
-  priorStreak: [0, 0], // days already in each chain before the start date, by column
+  goalWeight: 165,       // target weight on the goal date (lbs)
+  goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
+  calMax: 1900,          // calories above this are red
+  proteinMin: 170,       // protein (g) below this is red
+  stepsMin: 10000,       // steps below this are red
+  priorStreak: [0],      // days already in each chain before the start date, by column
   longPressMs: 450,
-  storageKey: 'tracker.v1',
+  storageKey: 'tracker.v2',
+  oldStorageKey: 'tracker.v1',
 };
+
+/* Number columns. red(v, row) says when a value is off target. */
+const METRICS = [
+  { key: 'w', label: 'WEIGHT', unit: '(lbs)', title: 'Weight', dec: true, min: 50, max: 600,
+    fmt: v => v.toFixed(1), red: (v, r) => v > r1(r.target) },
+  { key: 'cal', label: 'CAL', unit: '(kcal)', title: 'Calories', min: 0, max: 20000,
+    fmt: v => String(v), red: v => v > CONFIG.calMax },
+  { key: 'pro', label: 'PROT', unit: '(g)', title: 'Protein (g)', min: 0, max: 1000,
+    fmt: v => String(v), red: v => v < CONFIG.proteinMin },
+  { key: 'steps', label: 'STEPS', unit: '', title: 'Steps', min: 0, max: 200000,
+    fmt: v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v), red: v => v < CONFIG.stepsMin },
+];
 
 const ROW_H = 46;  // keep in sync with --rh in styles.css
 
@@ -17,21 +33,14 @@ const ROW_H = 46;  // keep in sync with --rh in styles.css
 const NONE = 0, HIT = 1, MISS = 2, SKIP = 3;
 
 /* ================= icons ================= */
-const NO = '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
-           '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>';
-
 /* Habits, identified only by position and icon. */
 const ICONS = [
   '<svg viewBox="0 0 24 24">' +
-    '<path d="M3.6 10.6C4 5.9 9.2 3.3 14.1 4.3c4.8 1 6.9 4.8 5.6 8.8-1 3.3-2 7.2-6.6 7.3-3.1.1-4.8-1.9-6.7-3.4-2-1.7-3-3.3-2.8-6.4z" fill="#8a3427" stroke="#efd2b2" stroke-width="1.7"/>' +
-    '<path d="M7.6 9.4c2.1-1 3.7.5 5.8-.5M8.6 13.6c1.9-.6 3.1.6 5.2-.2" stroke="#c36f5c" stroke-width="1.1" fill="none" stroke-linecap="round"/>' +
-    '<circle cx="15.8" cy="14.3" r="2" fill="#f6ead8" stroke="#d6bf9f" stroke-width=".8"/>' +
-  '</svg>',
-  '<svg viewBox="0 0 24 24">' +
-    '<rect x="7" y="8.6" width="8" height="9.6" rx="1.4" fill="#f3c25b"/>' +
-    '<path d="M15 10.8h1.3a1.8 1.8 0 0 1 0 3.6H15" fill="none" stroke="#f3c25b" stroke-width="1.2"/>' +
-    '<path d="M6.7 9.1c-.2-1.5 1-2.3 2.1-2 .5-1 2-1.2 2.8-.5.9-.6 2.5-.1 2.6 1.1.8.1 1.2.7 1.1 1.4z" fill="#fff"/>' +
-    NO +
+    '<rect x="2.2" y="9.6" width="2.6" height="4.8" rx="1" fill="#cfd6dd"/>' +
+    '<rect x="4.6" y="7.2" width="3.4" height="9.6" rx="1.2" fill="#cfd6dd"/>' +
+    '<rect x="8" y="11" width="8" height="2" rx=".6" fill="#8b96a2"/>' +
+    '<rect x="16" y="7.2" width="3.4" height="9.6" rx="1.2" fill="#cfd6dd"/>' +
+    '<rect x="19.2" y="9.6" width="2.6" height="4.8" rx="1" fill="#cfd6dd"/>' +
   '</svg>',
 ];
 
@@ -68,24 +77,38 @@ function today() {
 }
 
 /* ================= data ================= */
-// { "YYYY-MM-DD": { w: number|null, h: [state, ...] } }  (one state per habit)
+// { "YYYY-MM-DD": { w, cal, pro, steps: number|null, h: [state, ...] } }  (one state per habit)
 let data = load();
 
 function load() {
-  try { return JSON.parse(localStorage.getItem(CONFIG.storageKey)) || {}; }
-  catch { return {}; }
+  try {
+    const cur = localStorage.getItem(CONFIG.storageKey);
+    if (cur) return JSON.parse(cur) || {};
+    // one-time move from the old layout: keep weights, drop the old habits
+    const old = JSON.parse(localStorage.getItem(CONFIG.oldStorageKey) || 'null');
+    const out = {};
+    if (old) for (const k in old) {
+      if (k >= CONFIG.start && old[k] && typeof old[k].w === 'number') out[k] = { w: old[k].w };
+    }
+    localStorage.setItem(CONFIG.storageKey, JSON.stringify(out));
+    localStorage.removeItem(CONFIG.oldStorageKey);
+    localStorage.removeItem(CONFIG.oldStorageKey + '.view');
+    return out;
+  } catch { return {}; }
 }
 function save() {
   try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(data)); }
   catch { toast('Could not save'); }
 }
 function getDay(k) {
-  const d = data[k];
-  return { w: d && typeof d.w === 'number' ? d.w : null, h: d && Array.isArray(d.h) ? d.h.slice(0, ICONS.length) : [] };
+  const d = data[k] || {};
+  const day = { h: Array.isArray(d.h) ? d.h.slice(0, ICONS.length) : [] };
+  METRICS.forEach(m => { day[m.key] = typeof d[m.key] === 'number' ? d[m.key] : null; });
+  return day;
 }
 function putDay(k, d) {
   while (d.h.length < ICONS.length) d.h.push(NONE);
-  if (d.w == null && d.h.every(s => s === NONE)) delete data[k];
+  if (METRICS.every(m => d[m.key] == null) && d.h.every(s => s === NONE)) delete data[k];
   else data[k] = d;
   save();
 }
@@ -100,7 +123,7 @@ function buildRows() {
   const t = today();
   todayKey = keyOf(t);
   todayIdx = daysBetween(start, t);
-  goalIdx = Math.ceil((CONFIG.startTarget - CONFIG.goalWeight) * 7 / CONFIG.lossPerWeek);
+  goalIdx = daysBetween(start, parseKey(CONFIG.goalDate));
   const last = Math.max(todayIdx, goalIdx);
   rows = [];
   for (let i = 0; i <= last; i++) {
@@ -109,9 +132,9 @@ function buildRows() {
     const day = getDay(k);
     rows.push({
       i, d, k,
-      target: Math.max(CONFIG.goalWeight, CONFIG.startTarget - CONFIG.lossPerWeek * i / 7),
+      target: Math.max(CONFIG.goalWeight, CONFIG.startTarget - (CONFIG.startTarget - CONFIG.goalWeight) * i / goalIdx),
       goal: i === goalIdx,
-      w: day.w,
+      ...Object.fromEntries(METRICS.map(m => [m.key, day[m.key]])),
       h: ICONS.map((_, j) => day.h[j] || NONE),
       past: i < todayIdx,
       today: i === todayIdx,
@@ -177,7 +200,8 @@ function render() {
   const chains = ICONS.map((_, h) => chain(h));
 
   let html = '<div class="head"><div class="corner">DATE</div><div class="grid">';
-  html += '<div class="lbl">TARGET<small>(lbs)</small></div><div class="lbl">WEIGHT<small>(lbs)</small></div>';
+  html += '<div class="lbl">TARGET<small>(lbs)</small></div>';
+  METRICS.forEach(m => { html += `<div class="lbl">${m.label}<small>${m.unit || '&nbsp;'}</small></div>`; });
   ICONS.forEach((svg, h) => {
     const s = streak(h);
     html += `<div class="hicon">${svg}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
@@ -192,18 +216,17 @@ function render() {
     html += '<div class="grid">';
     html += `<div class="c tgt">${r.goal && !r.future ? FLAG : ''}${tgt.toFixed(1)}</div>`;
     if (r.future && r.goal) {
-      html += '<div class="c wt"></div>';
+      html += '<div class="c"></div>';
       html += `<div class="goaltag">${FLAG}GOAL ${CONFIG.goalWeight}</div>`;
       html += '</div></div>';
       return;
     }
-    if (r.future) {
-      html += '<div class="c wt"></div>';
-    } else if (r.w == null) {
-      html += `<div class="c wt none" data-act="w" data-i="${i}">-</div>`;
-    } else {
-      html += `<div class="c wt${r.w > tgt ? ' over' : ''}" data-act="w" data-i="${i}">${r.w.toFixed(1)}</div>`;
-    }
+    METRICS.forEach(m => {
+      const v = r[m.key];
+      if (r.future) html += '<div class="c"></div>';
+      else if (v == null) html += `<div class="c num none" data-act="m" data-m="${m.key}" data-i="${i}">-</div>`;
+      else html += `<div class="c num${m.red(v, r) ? ' over' : ''}" data-act="m" data-m="${m.key}" data-i="${i}">${m.fmt(v)}</div>`;
+    });
     ICONS.forEach((_, h) => {
       if (r.future) { html += '<div class="c hb"></div>'; return; }
       const c = chains[h];
@@ -246,7 +269,7 @@ scroller.addEventListener('pointerdown', e => {
     p.fired = true;
     el.classList.remove('pressing');
     if (el.dataset.act === 'h') openHabit(+el.dataset.i, +el.dataset.h);
-    else if (el.dataset.act === 'w') openWeight(+el.dataset.i);
+    else if (el.dataset.act === 'm') openNumber(+el.dataset.i, el.dataset.m);
   }, CONFIG.longPressMs);
   lp = p;
 });
@@ -290,16 +313,19 @@ function openHabit(i, h) {
   openSheet(`<h3>${ICONS[h]}<span>${DOW[r.d.getDay()]} ${shortDate(r.d)}</span></h3><div class="opts">${opts}</div>`);
 }
 
-function openWeight(i) {
+function openNumber(i, key) {
   const r = rows[i];
-  ctx = { i };
+  const m = METRICS.find(x => x.key === key);
+  ctx = { i, key };
+  const v = r[key];
+  const sub = key === 'w' ? `target ${r1(r.target).toFixed(1)}` : '';
   openSheet(
     `<form class="wform">
-      <h3><span>Weight · ${DOW[r.d.getDay()]} ${shortDate(r.d)}</span><span class="sub">target ${r1(r.target).toFixed(1)}</span></h3>
-      <input id="win" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="-" value="${r.w != null ? r.w.toFixed(1) : ''}">
+      <h3><span>${m.title} · ${DOW[r.d.getDay()]} ${shortDate(r.d)}</span><span class="sub">${sub}</span></h3>
+      <input id="win" type="text" inputmode="${m.dec ? 'decimal' : 'numeric'}" enterkeyhint="done" autocomplete="off" placeholder="-" value="${v != null ? (m.dec ? v.toFixed(1) : v) : ''}">
       <div class="btns">
         <button type="button" data-cmd="cancel">Cancel</button>
-        <button type="button" data-cmd="clearw">Clear</button>
+        <button type="button" data-cmd="clearm">Clear</button>
         <button type="submit" class="primary">Save</button>
       </div>
     </form>`, true);
@@ -318,8 +344,8 @@ sheet.addEventListener('click', e => {
   if (b.dataset.cmd === 'set') {
     day.h[ctx.h] = +b.dataset.s;
     putDay(r.k, day);
-  } else if (b.dataset.cmd === 'clearw') {
-    day.w = null;
+  } else if (b.dataset.cmd === 'clearm') {
+    day[ctx.key] = null;
     putDay(r.k, day);
   }
   closeSheet();
@@ -330,15 +356,16 @@ panel.addEventListener('submit', e => {
   e.preventDefault();
   if (!ctx) return;
   const inp = $('#win');
-  const raw = inp.value.trim().replace(',', '.');
+  const m = METRICS.find(x => x.key === ctx.key);
+  const raw = m.dec ? inp.value.trim().replace(',', '.') : inp.value.trim().replace(/[,\s]/g, '');
   const r = rows[ctx.i];
   const day = getDay(r.k);
   if (raw === '') {
-    day.w = null;
+    day[m.key] = null;
   } else {
     const v = Number(raw);
-    if (!isFinite(v) || v < 50 || v > 600) { inp.classList.add('bad'); return; }
-    day.w = r1(v);
+    if (!isFinite(v) || v < m.min || v > m.max) { inp.classList.add('bad'); return; }
+    day[m.key] = m.dec ? r1(v) : Math.round(v);
   }
   putDay(r.k, day);
   closeSheet();

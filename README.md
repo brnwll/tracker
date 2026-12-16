@@ -1,16 +1,16 @@
 # Tracker
 
-A small personal daily tracker PWA. It has one row per day, a weight versus target column, and four habit columns with streak chains.
+A small personal daily tracker PWA. It has one row per day with target weight, weight, calories, protein and steps, an exercise habit with a streak chain, and a weight chart.
 
 Data is stored only on the device (localStorage). Nothing is sent anywhere, and the repo holds no data.
 
 ## Use
 - **Long-press a habit cell** to mark it Hit, Miss, Skip or Clear.
-- **Long-press a weight cell** to enter or edit a weight.
+- **Long-press a weight, calories, protein or steps cell** to enter or edit it.
 - Past days you didn't touch count as skips. Only a Miss breaks a chain.
 
 ## Settings
-These are at the top of `app.js` (`CONFIG`): start date, starting target, weekly loss and goal weight. Rows run from the start date until the target reaches the goal weight, and the goal row is highlighted.
+These are at the top of `app.js` (`CONFIG`): start date, starting target, goal weight and goal date, and the red cutoffs for calories, protein and steps. The target falls in a straight line from the start to the goal date, where the rows end and the goal row is highlighted.
 
 ## Deploy (GitHub Pages)
 1. Push these files to the root of the `tracker` repo.
