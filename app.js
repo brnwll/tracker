@@ -378,46 +378,98 @@ const chartView = $('#chart'), listView = $('#list'), chartbox = $('#chartbox');
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const BAND = 10; // target range extends this far below the target
 
+let view = null;      // visible window in day indexes: { a, b }
+let preset = '1M';    // quick range in effect, or null after a manual pan/zoom
+let tipIdx = null;    // day whose details are showing
+const MIN_SPAN = 6;   // narrowest zoom: one week
+
+const PRESET_DAYS = { '1W': 7, '1M': 30, '3M': 90 };
+
+function clampView(a, b) {
+  const lastI = rows.length - 1;
+  let span = Math.min(Math.max(b - a, MIN_SPAN), lastI);
+  a = Math.min(Math.max(a, 0), lastI - span);
+  return { a, b: a + span };
+}
+
+function presetView(p) {
+  const lastI = rows.length - 1;
+  if (p === 'ALL') return { a: 0, b: lastI };
+  const span = PRESET_DAYS[p] - 1;
+  const t = Math.min(Math.max(todayIdx, 0), lastI);
+  const end = t + Math.max(1, Math.round(span * 0.12)); // a little room past today
+  return clampView(end - span, end);
+}
+
+function niceStep(range) {
+  for (const s of [0.5, 1, 2, 5, 10, 20]) if (range / s <= 6) return s;
+  return 50;
+}
+
+let geom = null; // last drawn layout, for gestures
+
 function renderChart() {
   if (chartView.hidden) return;
   buildRows();
   const W = chartbox.clientWidth, H = chartbox.clientHeight;
   if (!W || !H) return;
-
   const lastI = rows.length - 1;
-  const pts = rows.filter(r => !r.future && r.w != null).map(r => ({ i: r.i, w: r.w, over: r.w > r1(r.target) }));
-  const ws = pts.map(p => p.w);
-  const lo = Math.floor((Math.min(CONFIG.goalWeight - BAND, ...ws) - 2) / 10) * 10;
-  const hi = Math.ceil((Math.max(CONFIG.startTarget, ...ws) + 2) / 5) * 5;
+  if (!view) view = presetView(preset || '1M');
+  view = clampView(view.a, view.b);
+  const { a, b } = view;
+  const span = b - a;
 
-  const pad = { l: 34, r: 14, t: 14, b: 26 };
-  const X = i => pad.l + (i / lastI) * (W - pad.l - pad.r);
-  const Y = v => pad.t + (hi - v) / (hi - lo) * (H - pad.t - pad.b);
-  const f = n => n.toFixed(1);
   const tgt = i => rows[i].target;
+  const pts = rows.filter(r => !r.future && r.w != null).map(r => ({ i: r.i, w: r.w, over: r.w > r1(r.target) }));
+
+  // fit the weight axis to what is on screen
+  const i0 = Math.max(0, Math.floor(a)), i1 = Math.min(lastI, Math.ceil(b));
+  const vis = [tgt(i0), tgt(i1), tgt(i0) - BAND, tgt(i1) - BAND];
+  pts.forEach(p => { if (p.i >= i0 && p.i <= i1) vis.push(p.w); });
+  let vmin = Math.min(...vis), vmax = Math.max(...vis);
+  const step = niceStep(vmax - vmin + 2);
+  const lo = Math.floor((vmin - step * 0.3) / step) * step;
+  const hi = Math.ceil((vmax + step * 0.3) / step) * step;
+
+  const pad = { l: 38, r: 14, t: 12, b: 26 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const X = i => pad.l + (i - a) / span * pw;
+  const Y = v => pad.t + (hi - v) / (hi - lo) * ph;
+  const f = n => n.toFixed(1);
+  geom = { pad, pw, X };
 
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight chart">`;
+  s += `<defs><clipPath id="plot"><rect x="${pad.l}" y="${pad.t - 6}" width="${pw}" height="${ph + 12}"/></clipPath></defs>`;
 
-  // grid + y labels
-  for (let v = Math.ceil(lo / 10) * 10; v <= hi; v += 10) {
+  // weight gridlines
+  for (let v = lo; v <= hi + 1e-9; v += step) {
     s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${f(Y(v))}" y2="${f(Y(v))}" stroke="#20262d"/>`;
-    s += `<text x="${pad.l - 6}" y="${f(Y(v) + 4)}" text-anchor="end" font-size="12" fill="#6f7a86">${v}</text>`;
+    s += `<text x="${pad.l - 6}" y="${f(Y(v) + 4)}" text-anchor="end" font-size="12" fill="#6f7a86">${step < 1 ? v.toFixed(1) : v}</text>`;
   }
-  // month ticks
-  rows.forEach(r => {
-    if (r.d.getDate() !== 1) return;
-    const x = f(X(r.i));
-    s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${H - pad.b}" stroke="#1d2329"/>`;
-    s += `<text x="${x}" y="${H - pad.b + 17}" text-anchor="middle" font-size="12" fill="#6f7a86">${MON[r.d.getMonth()]}</text>`;
-  });
 
-  // target range: corners at start, goal and end
+  // date ticks: months when zoomed out, then weeks, then days
+  const dayStep = span <= 10 ? 1 : span <= 21 ? 2 : 0;
+  s += '<g clip-path="url(#plot)">';
+  let labels = '';
+  for (let i = i0; i <= i1; i++) {
+    const d = rows[i].d;
+    let lab = null;
+    if (span > 75) { if (d.getDate() === 1) lab = MON[d.getMonth()]; }
+    else if (!dayStep) { if (d.getDay() === 1) lab = shortDate(d); }
+    else if ((i - i0) % dayStep === 0) lab = shortDate(d);
+    if (lab == null) continue;
+    const x = X(i);
+    s += `<line x1="${f(x)}" x2="${f(x)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#1d2329"/>`;
+    if (x >= pad.l + 12 && x <= W - pad.r - 14) labels += `<text x="${f(x)}" y="${H - pad.b + 17}" text-anchor="middle" font-size="12" fill="#6f7a86">${lab}</text>`;
+  }
+
+  // target range
   const keys = [...new Set([0, Math.min(goalIdx, lastI), lastI])];
   const upper = keys.map(i => `${f(X(i))},${f(Y(tgt(i)))}`);
   const lower = keys.map(i => `${f(X(i))},${f(Y(tgt(i) - BAND))}`);
-  s += `<polygon points="${upper.join(' ')} ${lower.reverse().join(' ')}" fill="#1e2a35"/>`;
+  s += `<polygon points="${upper.join(' ')} ${lower.slice().reverse().join(' ')}" fill="#1e2a35"/>`;
   s += `<polyline points="${upper.join(' ')}" fill="none" stroke="#ff6b66" stroke-width="1.25"/>`;
-  s += `<polyline points="${keys.map(i => `${f(X(i))},${f(Y(tgt(i) - BAND))}`).join(' ')}" fill="none" stroke="#7fa37f" stroke-width="1.25"/>`;
+  s += `<polyline points="${lower.join(' ')}" fill="none" stroke="#7fa37f" stroke-width="1.25"/>`;
 
   // today
   if (todayIdx >= 0 && todayIdx <= lastI) {
@@ -433,23 +485,153 @@ function renderChart() {
   }
 
   // actual weight
+  const showDots = span <= 45;
   if (pts.length) {
     const line = pts.map(p => `${f(X(p.i))},${f(Y(p.w))}`).join(' ');
     s += `<polyline points="${line}" fill="none" stroke="#14181d" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`;
     s += `<polyline points="${line}" fill="none" stroke="#f2f5f8" stroke-width="2.75" stroke-linejoin="round" stroke-linecap="round"/>`;
     const last = pts[pts.length - 1];
-    s += `<circle cx="${f(X(last.i))}" cy="${f(Y(last.w))}" r="4.5" fill="${last.over ? '#ff6b66' : '#7fa37f'}" stroke="#f2f5f8" stroke-width="2"/>`;
+    pts.forEach(p => {
+      if (p.i < i0 - 1 || p.i > i1 + 1) return;
+      const isLast = p === last, sel = p.i === tipIdx;
+      if (showDots || isLast || sel) {
+        const r = sel ? 6 : isLast ? 4.5 : 3.2;
+        s += `<circle cx="${f(X(p.i))}" cy="${f(Y(p.w))}" r="${r}" fill="${p.over ? '#ff6b66' : '#7fa37f'}" stroke="#f2f5f8" stroke-width="${sel || isLast ? 2 : 1.5}"/>`;
+      }
+    });
   }
-  s += '</svg>';
-  chartbox.innerHTML = s;
+  s += '</g>' + labels + '</svg>';
+  chartbox.innerHTML = s + '<div id="tip" class="tip" hidden></div>';
 
-  // latest weight vs today's target
+  // header: the dates on screen, latest weight vs today's target
+  const d0 = rows[i0].d, d1 = rows[i1].d;
+  $('#crange').textContent = `${MON[d0.getMonth()]} ${d0.getDate()} – ${MON[d1.getMonth()]} ${d1.getDate()}`;
   const last = pts[pts.length - 1];
   const tIdx = Math.min(Math.max(todayIdx, 0), lastI);
   $('#cstat').innerHTML = last
     ? `<b class="${last.over ? 'over' : ''}">${last.w.toFixed(1)}</b><span>target ${r1(tgt(tIdx)).toFixed(1)}</span>`
     : `<b>–</b><span>target ${r1(tgt(tIdx)).toFixed(1)}</span>`;
+  document.querySelectorAll('.rng').forEach(btn => btn.classList.toggle('on', btn.dataset.r === preset));
+
+  if (tipIdx != null) showTip(tipIdx, X, Y, W);
 }
+
+function showTip(i, X, Y, W) {
+  const r = rows[i];
+  if (!r || r.future) return;
+  const tip = $('#tip');
+  const ex = eff(r, 0);
+  const exTxt = ex === HIT ? '✓' : ex === MISS ? '✗' : '–';
+  const line = (label, m) => {
+    const v = r[m.key];
+    return `<div><span>${label}</span><b class="${v != null && m.red(v, r) ? 'over' : ''}">${v == null ? '-' : m.fmt(v)}</b></div>`;
+  };
+  tip.innerHTML = `<h4>${DOW[r.d.getDay()]} ${shortDate(r.d)}</h4>` +
+    line('Weight', METRICS[0]) +
+    `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
+    line('Calories', METRICS[1]) + line('Protein', METRICS[2]) + line('Steps', METRICS[3]) +
+    `<div><span>Exercise</span><b class="${ex === MISS ? 'over' : ''}">${exTxt}</b></div>`;
+  tip.hidden = false;
+  const x = X(i), y = r.w != null ? Y(r.w) : geom.pad.t + 20;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = Math.min(Math.max(x - tw / 2, 6), W - tw - 6);
+  let top = y - th - 14;
+  if (top < 4) top = y + 14;
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
+
+/* ---- chart gestures: drag to pan, pinch to zoom, tap a dot, double-tap to reset ---- */
+const ptrs = new Map();
+let gest = null, lastTap = { t: 0, x: 0, y: 0 }, raf = 0;
+
+function redraw() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => { raf = 0; renderChart(); });
+}
+function dayAt(px) { return view.a + (px - geom.pad.l) / geom.pw * (view.b - view.a); }
+
+chartbox.addEventListener('pointerdown', e => {
+  try { chartbox.setPointerCapture(e.pointerId); } catch {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const rect = chartbox.getBoundingClientRect();
+  if (ptrs.size === 1) {
+    gest = { kind: 'pan', x0: e.clientX, y0: e.clientY, t0: performance.now(), v0: { ...view }, moved: false, rect };
+  } else if (ptrs.size === 2) {
+    const [p, q] = [...ptrs.values()];
+    const cx = (p.x + q.x) / 2 - rect.left;
+    gest = { kind: 'pinch', d0: Math.abs(p.x - q.x) || 1, day: dayAt(cx), frac: (cx - geom.pad.l) / geom.pw, v0: { ...view }, moved: true, rect };
+  }
+});
+
+chartbox.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId) || !gest) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (gest.kind === 'pan' && ptrs.size === 1) {
+    const dx = e.clientX - gest.x0;
+    if (!gest.moved && Math.hypot(dx, e.clientY - gest.y0) < 8) return;
+    gest.moved = true;
+    const span = gest.v0.b - gest.v0.a;
+    const shift = -dx / geom.pw * span;
+    view = clampView(gest.v0.a + shift, gest.v0.b + shift);
+  } else if (gest.kind === 'pinch' && ptrs.size === 2) {
+    const [p, q] = [...ptrs.values()];
+    const d = Math.abs(p.x - q.x) || 1;
+    const span = (gest.v0.b - gest.v0.a) * gest.d0 / d;
+    const cx = (p.x + q.x) / 2 - gest.rect.left;
+    const frac = (cx - geom.pad.l) / geom.pw;
+    const s = Math.min(Math.max(span, MIN_SPAN), rows.length - 1);
+    view = clampView(gest.day - frac * s, gest.day - frac * s + s);
+  } else return;
+  preset = null;
+  tipIdx = null;
+  redraw();
+});
+
+function endPointer(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (gest && gest.kind === 'pan' && !gest.moved && e.type === 'pointerup' && performance.now() - gest.t0 < 350) {
+    const x = e.clientX - gest.rect.left, y = e.clientY - gest.rect.top;
+    const now = performance.now();
+    if (now - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+      // double-tap: back to the whole run
+      preset = 'ALL'; view = presetView('ALL'); tipIdx = null; lastTap.t = 0;
+      redraw();
+    } else {
+      lastTap = { t: now, x, y };
+      tapAt(x, y);
+    }
+  }
+  if (ptrs.size === 1) {
+    // one finger left after a pinch: carry on panning from here
+    const [p] = [...ptrs.values()];
+    gest = { kind: 'pan', x0: p.x, y0: p.y, t0: 0, v0: { ...view }, moved: true, rect: chartbox.getBoundingClientRect() };
+  } else if (ptrs.size === 0) gest = null;
+}
+chartbox.addEventListener('pointerup', endPointer);
+chartbox.addEventListener('pointercancel', endPointer);
+
+function tapAt(x, y) {
+  // nearest weigh-in within reach of the finger
+  let best = null, bestD = 28;
+  const span = view.b - view.a;
+  rows.forEach(r => {
+    if (r.future || r.w == null || r.i < view.a - 1 || r.i > view.b + 1) return;
+    const px = geom.X(r.i);
+    const dx = Math.abs(px - x);
+    if (dx < bestD) { bestD = dx; best = r.i; }
+  });
+  tipIdx = best === tipIdx ? null : best;
+  renderChart();
+}
+
+document.querySelectorAll('.rng').forEach(btn => btn.addEventListener('click', () => {
+  preset = btn.dataset.r;
+  view = presetView(preset);
+  tipIdx = null;
+  renderChart();
+}));
 
 /* ================= views ================= */
 const VIEW_KEY = CONFIG.storageKey + '.view';
@@ -458,7 +640,7 @@ function setView(v) {
   chartView.hidden = v !== 'chart';
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.view === v)));
   try { localStorage.setItem(VIEW_KEY, v); } catch {}
-  if (v === 'chart') renderChart();
+  if (v === 'chart') { preset = '1M'; view = null; tipIdx = null; renderChart(); }
   else { render(); scrollToToday(); }
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));

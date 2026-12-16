@@ -24,9 +24,18 @@
       <div class="chead">
         <div class="ctitle">
           <span class="lbl">WEIGHT <small>(lbs)</small></span>
-          <span class="legend"><i class="lg-hi"></i>TARGET <i class="lg-lo"></i>&minus;10 <i class="lg-w"></i>ACTUAL</span>
+          <span id="crange" class="crange"></span>
         </div>
         <div id="cstat" class="cstat"></div>
+      </div>
+      <div class="ctools">
+        <div class="ranges" role="group" aria-label="Chart range">
+          <button type="button" class="rng" data-r="1W">1W</button>
+          <button type="button" class="rng" data-r="1M">1M</button>
+          <button type="button" class="rng" data-r="3M">3M</button>
+          <button type="button" class="rng" data-r="ALL">ALL</button>
+        </div>
+        <span class="legend"><i class="lg-hi"></i>TARGET <i class="lg-lo"></i>&minus;10 <i class="lg-w"></i>ACTUAL</span>
       </div>
       <div id="chartbox" class="chartbox"></div>
     </div>
