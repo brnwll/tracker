@@ -419,8 +419,8 @@ body {
 .legend {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: 11px;
   letter-spacing: .06em;
   color: var(--label);
 }
@@ -429,6 +429,7 @@ body {
 .legend .lg-hi { border-color: var(--red); border-top-style: dashed; }
 .legend .lg-lo { border-color: var(--check); border-top-style: dashed; }
 .legend .lg-w { border-top: 3px solid var(--ink); border-radius: 2px; }
+.legend .lg-c { width: 8px; height: 10px; border: 0; background: #3a4757; border-radius: 1px; }
 .cstat { text-align: right; padding-bottom: 10px; line-height: 1.1; }
 .cstat b { display: block; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cstat b.over { color: var(--red); }

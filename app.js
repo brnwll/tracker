@@ -402,7 +402,7 @@ function presetView(p) {
 }
 
 function niceStep(range) {
-  for (const s of [0.5, 1, 2, 5, 10, 20]) if (range / s <= 6) return s;
+  for (const s of [0.5, 1, 2, 5, 10, 20]) if (range / s <= 7) return s;
   return 50;
 }
 
@@ -428,18 +428,22 @@ function renderChart() {
   pts.forEach(p => { if (p.i >= i0 && p.i <= i1) vis.push(p.w); });
   let vmin = Math.min(...vis), vmax = Math.max(...vis);
   const step = niceStep(vmax - vmin + 2);
-  const lo = Math.floor((vmin - step * 0.3) / step) * step;
-  const hi = Math.ceil((vmax + step * 0.3) / step) * step;
+  const room = Math.max(0.5, (vmax - vmin) * 0.04);
+  const lo = Math.floor((vmin - room) / step) * step;
+  const hi = Math.ceil((vmax + room) / step) * step;
 
   const pad = { l: 38, r: 14, t: 12, b: 26 };
   const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const calH = Math.round(ph * 0.24), wph = ph - calH - 16; // calorie band at the bottom, weight above
+  const base = pad.t + ph;
   const X = i => pad.l + (i - a) / span * pw;
-  const Y = v => pad.t + (hi - v) / (hi - lo) * ph;
+  const Y = v => pad.t + (hi - v) / (hi - lo) * wph;
   const f = n => n.toFixed(1);
   geom = { pad, pw, X };
 
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight chart">`;
-  s += `<defs><clipPath id="plot"><rect x="${pad.l}" y="${pad.t - 6}" width="${pw}" height="${ph + 12}"/></clipPath></defs>`;
+  s += `<defs><clipPath id="plot"><rect x="${pad.l}" y="${pad.t - 6}" width="${pw}" height="${wph + 12}"/></clipPath>` +
+       `<clipPath id="full"><rect x="${pad.l}" y="${pad.t}" width="${pw}" height="${ph}"/></clipPath></defs>`;
 
   // weight gridlines
   for (let v = lo; v <= hi + 1e-9; v += step) {
@@ -449,7 +453,7 @@ function renderChart() {
 
   // date ticks: months when zoomed out, then weeks, then days
   const dayStep = span <= 10 ? 1 : span <= 21 ? 2 : 0;
-  s += '<g clip-path="url(#plot)">';
+  s += '<g clip-path="url(#full)">';
   let labels = '';
   for (let i = i0; i <= i1; i++) {
     const d = rows[i].d;
@@ -463,6 +467,47 @@ function renderChart() {
     if (x >= pad.l + 12 && x <= W - pad.r - 14) labels += `<text x="${f(x)}" y="${H - pad.b + 17}" text-anchor="middle" font-size="12" fill="#6f7a86">${lab}</text>`;
   }
 
+  // calories: daily bars, weekly averages when zoomed out past ~3 months
+  const weekly = span > 100;
+  const bars = [];
+  if (weekly) {
+    for (let w0 = Math.floor(i0 / 7) * 7; w0 <= i1; w0 += 7) {
+      const vals = rows.slice(w0, Math.min(w0 + 7, lastI + 1)).filter(r => !r.future && r.cal != null).map(r => r.cal);
+      if (vals.length) bars.push({ x0: X(w0), x1: X(Math.min(w0 + 7, lastI + 1)), v: vals.reduce((p, q) => p + q, 0) / vals.length });
+    }
+  } else {
+    const bw = pw / span;
+    for (let i = Math.max(0, i0 - 1); i <= Math.min(lastI, i1 + 1); i++) {
+      const r = rows[i];
+      if (!r.future && r.cal != null) bars.push({ x0: X(i) - bw / 2, x1: X(i) + bw / 2, v: r.cal, sel: i === tipIdx });
+    }
+  }
+  const calTop = Math.max(2500, Math.ceil(Math.max(0, ...bars.map(q => q.v)) * 1.08 / 500) * 500);
+  const CY = v => base - v / calTop * calH;
+  bars.forEach(q => {
+    const slot = q.x1 - q.x0, w = Math.min(slot, weekly ? slot : 26), gap = Math.min(w * 0.28, 6);
+    q.x0 += (slot - w) / 2;
+    const over = q.v > CONFIG.calMax;
+    const fill = over ? (q.sel ? '#ff6b66' : '#7a3b3b') : (q.sel ? '#7d8ea0' : '#3a4757');
+    s += `<rect x="${f(q.x0 + gap / 2)}" y="${f(CY(q.v))}" width="${f(Math.max(1, w - gap))}" height="${f(base - CY(q.v))}" rx="${w > 8 ? 2 : 0}" fill="${fill}"/>`;
+  });
+
+  // today
+  if (todayIdx >= 0 && todayIdx <= lastI) {
+    const x = f(X(todayIdx));
+    s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${base}" stroke="#7fb2e0" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
+  }
+  s += '</g>';
+
+  // calorie limit line and its label
+  const ly = f(CY(CONFIG.calMax));
+  s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${ly}" y2="${ly}" stroke="#ff6b66" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>`;
+  s += `<text x="${pad.l - 6}" y="${f(+ly + 4)}" text-anchor="end" font-size="11" fill="#9a6b6b">${CONFIG.calMax}</text>`;
+  s += `<text x="${pad.l + 4}" y="${f(base - calH - 4)}" font-size="11" letter-spacing=".06em" fill="#6f7a86">${weekly ? 'CALORIES · WEEKLY AVG' : 'CALORIES'}</text>`;
+  s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${f(base)}" y2="${f(base)}" stroke="#2a313a"/>`;
+
+  s += '<g clip-path="url(#plot)">';
+
   // target range
   const keys = [...new Set([0, Math.min(goalIdx, lastI), lastI])];
   const upper = keys.map(i => `${f(X(i))},${f(Y(tgt(i)))}`);
@@ -471,11 +516,6 @@ function renderChart() {
   s += `<polyline points="${upper.join(' ')}" fill="none" stroke="#ff6b66" stroke-width="1.25" stroke-dasharray="5 4" opacity=".85"/>`;
   s += `<polyline points="${lower.join(' ')}" fill="none" stroke="#7fa37f" stroke-width="1.25" stroke-dasharray="5 4" opacity=".85"/>`;
 
-  // today
-  if (todayIdx >= 0 && todayIdx <= lastI) {
-    const x = f(X(todayIdx));
-    s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${H - pad.b}" stroke="#7fb2e0" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
-  }
 
   // goal marker
   if (goalIdx <= lastI) {
@@ -617,7 +657,8 @@ function tapAt(x, y) {
   let best = null, bestD = 28;
   const span = view.b - view.a;
   rows.forEach(r => {
-    if (r.future || r.w == null || r.i < view.a - 1 || r.i > view.b + 1) return;
+    const has = r.w != null || r.cal != null || r.pro != null || r.steps != null;
+    if (r.future || !has || r.i < view.a - 1 || r.i > view.b + 1) return;
     const px = geom.X(r.i);
     const dx = Math.abs(px - x);
     if (dx < bestD) { bestD = dx; best = r.i; }
