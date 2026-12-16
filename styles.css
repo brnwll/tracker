@@ -277,6 +277,12 @@ body {
 .panel h3 svg { width: 32px; height: 32px; }
 .panel h3 .sub { margin-left: auto; font-weight: 400; color: var(--label); font-size: 17px; }
 
+.info { display: flex; flex-direction: column; gap: 6px; font-size: 18px; }
+.info div { display: flex; justify-content: space-between; }
+.info span { color: var(--label); }
+.info b { font-weight: 500; }
+.corner { cursor: default; }
+
 .opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .opt {
   font: inherit;

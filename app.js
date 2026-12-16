@@ -1,5 +1,9 @@
 'use strict';
 
+/* Bump with every release, together with VERSION in sw.js. */
+const APP_VERSION = '13';
+const APP_DATE = '2026-12-16';
+
 /* ================= settings ================= */
 const CONFIG = {
   start: '2026-12-16',   // first day in the app
@@ -199,7 +203,7 @@ function render() {
   buildRows();
   const chains = ICONS.map((_, h) => chain(h));
 
-  let html = '<div class="head"><div class="corner">DATE</div><div class="grid">';
+  let html = '<div class="head"><div class="corner" data-act="info">DATE</div><div class="grid">';
   html += '<div class="lbl">TARGET<small>(lbs)</small></div>';
   METRICS.forEach(m => { html += `<div class="lbl">${m.label}<small>${m.unit || '&nbsp;'}</small></div>`; });
   ICONS.forEach((svg, h) => {
@@ -270,6 +274,7 @@ scroller.addEventListener('pointerdown', e => {
     el.classList.remove('pressing');
     if (el.dataset.act === 'h') openHabit(+el.dataset.i, +el.dataset.h);
     else if (el.dataset.act === 'm') openNumber(+el.dataset.i, el.dataset.m);
+    else if (el.dataset.act === 'info') openInfo();
   }, CONFIG.longPressMs);
   lp = p;
 });
@@ -313,6 +318,32 @@ function openHabit(i, h) {
   openSheet(`<h3>${ICONS[h]}<span>${DOW[r.d.getDay()]} ${shortDate(r.d)}</span></h3><div class="opts">${opts}</div>`);
 }
 
+function openInfo() {
+  ctx = { info: true };
+  const d = parseKey(APP_DATE);
+  const days = Object.keys(data).length;
+  openSheet(
+    `<h3><span>Tracker</span><span class="sub">Version ${APP_VERSION}</span></h3>
+    <div class="info">
+      <div><span>Released</span><b>${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}</b></div>
+      <div><span>Days logged</span><b>${days}</b></div>
+      <div><span>Goal</span><b>${CONFIG.goalWeight} by ${shortDate(parseKey(CONFIG.goalDate))}</b></div>
+    </div>
+    <div class="btns">
+      <button type="button" data-cmd="cancel">Close</button>
+      <button type="button" class="primary" data-cmd="update">Check for updates</button>
+    </div>`);
+}
+
+async function checkForUpdate() {
+  toast('Checking…');
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update();
+  } catch {}
+  location.reload();
+}
+
 function openNumber(i, key) {
   const r = rows[i];
   const m = METRICS.find(x => x.key === key);
@@ -339,6 +370,11 @@ sheet.addEventListener('click', e => {
   if (e.target.classList.contains('backdrop')) return closeSheet();
   const b = e.target.closest('[data-cmd]');
   if (!b || !ctx) return;
+  if (ctx.info) {
+    closeSheet();
+    if (b.dataset.cmd === 'update') checkForUpdate();
+    return;
+  }
   const r = rows[ctx.i];
   const day = getDay(r.k);
   if (b.dataset.cmd === 'set') {
@@ -713,5 +749,12 @@ render();
 requestAnimationFrame(() => setView(startView));
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  });
+  // check for a new version whenever the app comes back to the screen
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  });
 }

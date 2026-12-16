@@ -17,7 +17,7 @@ These are at the top of `app.js` (`CONFIG`): start date, starting target, goal w
 2. Go to Settings → Pages → Deploy from branch → `main` / root.
 3. On iPhone, open `https://<user>.github.io/tracker/` in Safari, then Share → Add to Home Screen.
 
-After you change any file, bump `VERSION` in `sw.js` so the installed app picks up the update.
+With each release, bump `APP_VERSION` and `APP_DATE` at the top of `app.js` and `VERSION` in `sw.js`. The app always fetches the newest files when it opens and falls back to its saved copy offline. Long-press **DATE** in the app to see the version and check for updates.
 
 ## Preview another day
 Add `?today=YYYY-MM-DD` to the URL, e.g. `.../tracker/?today=2027-01-02`. This is for testing only. Entries you make are real and saved.
