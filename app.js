@@ -1,19 +1,18 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '14';
-const APP_DATE = '2026-12-16';
+const APP_VERSION = '15';
+const APP_DATE = '2026-12-19';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-16',   // first day in the app
+  start: '2026-12-20',   // first day in the app; entries before it are cleared
   startTarget: 215,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   calMax: 1900,          // calories above this are red
   proteinMin: 170,       // protein (g) below this is red
-  stepsMin: 10000,       // steps below this are red
-  priorStreak: [0],      // days already in each chain before the start date, by column
+  priorStreak: [0, 0, 0], // days already in each habit chain before the start date, by column
   longPressMs: 450,
   storageKey: 'tracker.v2',
   oldStorageKey: 'tracker.v1',
@@ -27,8 +26,6 @@ const METRICS = [
     fmt: v => String(v), red: v => v > CONFIG.calMax },
   { key: 'pro', label: 'PROT', unit: '(g)', title: 'Protein (g)', min: 0, max: 1000, chain: true,
     fmt: v => String(v), red: v => v < CONFIG.proteinMin },
-  { key: 'steps', label: 'STEPS', unit: '', title: 'Steps', min: 0, max: 200000, chain: true,
-    fmt: v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v), red: v => v < CONFIG.stepsMin },
 ];
 
 const ROW_H = 46;  // keep in sync with --rh in styles.css
@@ -45,6 +42,16 @@ const ICONS = [
     '<rect x="8" y="11" width="8" height="2" rx=".6" fill="#8b96a2"/>' +
     '<rect x="16" y="7.2" width="3.4" height="9.6" rx="1.2" fill="#cfd6dd"/>' +
     '<rect x="19.2" y="9.6" width="2.6" height="4.8" rx="1" fill="#cfd6dd"/>' +
+  '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<text x="12" y="16.4" text-anchor="middle" font-size="12.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">10K</text>' +
+  '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<rect x="7" y="8.6" width="8" height="9.6" rx="1.4" fill="#f3c25b"/>' +
+    '<path d="M15 10.8h1.3a1.8 1.8 0 0 1 0 3.6H15" fill="none" stroke="#f3c25b" stroke-width="1.2"/>' +
+    '<path d="M6.7 9.1c-.2-1.5 1-2.3 2.1-2 .5-1 2-1.2 2.8-.5.9-.6 2.5-.1 2.6 1.1.8.1 1.2.7 1.1 1.4z" fill="#fff"/>' +
+    '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
+    '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>' +
   '</svg>',
 ];
 
@@ -81,13 +88,19 @@ function today() {
 }
 
 /* ================= data ================= */
-// { "YYYY-MM-DD": { w, cal, pro, steps: number|null, h: [state, ...] } }  (one state per habit)
+// { "YYYY-MM-DD": { w, cal, pro: number|null, h: [state, ...] } }  (one state per habit)
 let data = load();
 
 function load() {
   try {
     const cur = localStorage.getItem(CONFIG.storageKey);
-    if (cur) return JSON.parse(cur) || {};
+    if (cur) {
+      const d = JSON.parse(cur) || {};
+      let dropped = false;
+      for (const k in d) if (k < CONFIG.start) { delete d[k]; dropped = true; }
+      if (dropped) localStorage.setItem(CONFIG.storageKey, JSON.stringify(d));
+      return d;
+    }
     // one-time move from the old layout: keep weights, drop the old habits
     const old = JSON.parse(localStorage.getItem(CONFIG.oldStorageKey) || 'null');
     const out = {};
@@ -623,8 +636,6 @@ function showTip(i, X, Y, W) {
   const r = rows[i];
   if (!r || r.future) return;
   const tip = $('#tip');
-  const ex = eff(r, 0);
-  const exTxt = ex === HIT ? '✓' : ex === MISS ? '✗' : '–';
   const line = (label, m) => {
     const v = r[m.key];
     return `<div><span>${label}</span><b class="${v != null && m.red(v, r) ? 'over' : ''}">${v == null ? '-' : m.fmt(v)}</b></div>`;
@@ -632,8 +643,11 @@ function showTip(i, X, Y, W) {
   tip.innerHTML = `<h4>${DOW[r.d.getDay()]} ${shortDate(r.d)}</h4>` +
     line('Weight', METRICS[0]) +
     `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
-    line('Calories', METRICS[1]) + line('Protein', METRICS[2]) + line('Steps', METRICS[3]) +
-    `<div><span>Exercise</span><b class="${ex === MISS ? 'over' : ''}">${exTxt}</b></div>`;
+    line('Calories', METRICS[1]) + line('Protein', METRICS[2]) +
+    `<div class="tiph">${ICONS.map((svg, h) => {
+      const s = eff(r, h);
+      return `<span>${svg}<b class="${s === MISS ? 'over' : ''}">${s === HIT ? '✓' : s === MISS ? '✗' : '–'}</b></span>`;
+    }).join('')}</div>`;
   tip.hidden = false;
   const x = X(i), y = r.w != null ? Y(r.w) : geom.pad.t + 20;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -720,7 +734,7 @@ function tapAt(x, y) {
   let best = null, bestD = 28;
   const span = view.b - view.a;
   rows.forEach(r => {
-    const has = r.w != null || r.cal != null || r.pro != null || r.steps != null;
+    const has = r.w != null || r.cal != null || r.pro != null || r.h.some(s => s !== NONE);
     if (r.future || !has || r.i < view.a - 1 || r.i > view.b + 1) return;
     const px = geom.X(r.i);
     const dx = Math.abs(px - x);
