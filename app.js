@@ -1,12 +1,12 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '15';
-const APP_DATE = '2026-12-19';
+const APP_VERSION = '16';
+const APP_DATE = '2026-12-21';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-20',   // first day in the app; entries before it are cleared
+  start: '2026-12-22',   // first day in the app; entries before it are cleared
   startTarget: 215,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here

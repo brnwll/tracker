@@ -1,5 +1,5 @@
 // Bump with every release, together with APP_VERSION in app.js.
-const VERSION = 'tracker-v15';
+const VERSION = 'tracker-v16';
 const ASSETS = [
   './',
   'index.html',
