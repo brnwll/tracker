@@ -152,6 +152,23 @@ body {
 /* ---------- rows ---------- */
 .row { height: var(--rh); }
 
+/* the start date: bold outline and label */
+.row.start { position: relative; }
+.row.start::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2.5px solid #e6ebf0;
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+.row.start .date { font-weight: 700; }
+.row.start .date b { font-weight: 700; }
+.row.start .c { font-weight: 700; }
+.startdate { display: flex; flex-direction: column; line-height: 1.05; }
+.startdate small { font-size: 10px; letter-spacing: .14em; font-weight: 600; color: var(--accent); }
+
 .date {
   position: relative;
   width: var(--dw);

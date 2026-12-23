@@ -1,12 +1,12 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '16';
-const APP_DATE = '2026-12-21';
+const APP_VERSION = '17';
+const APP_DATE = '2026-12-23';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-22',   // first day in the app; entries before it are cleared
+  start: '2026-12-23',   // first day in the app; entries before it are cleared
   startTarget: 215,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
@@ -243,10 +243,12 @@ function render() {
   html += '</div></div>';
 
   rows.forEach((r, i) => {
-    const cls = (r.today ? ' today' : r.future ? ' future' : '') + (r.goal ? ' goal' : '');
+    const cls = (r.today ? ' today' : r.future ? ' future' : '') + (r.goal ? ' goal' : '') + (i === 0 ? ' start' : '');
     const tgt = r1(r.target);
     html += `<div class="row${cls}">`;
-    html += `<div class="date"><b>${DOW[r.d.getDay()]}</b>${shortDate(r.d)}</div>`;
+    html += i === 0
+      ? `<div class="date"><span class="startdate"><small>START</small><span><b>${DOW[r.d.getDay()]}</b>${shortDate(r.d)}</span></span></div>`
+      : `<div class="date"><b>${DOW[r.d.getDay()]}</b>${shortDate(r.d)}</div>`;
     html += '<div class="grid">';
     html += `<div class="c tgt">${r.goal && !r.future ? FLAG : ''}${tgt.toFixed(1)}</div>`;
     if (r.future && r.goal) {
