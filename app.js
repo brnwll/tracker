@@ -1,18 +1,18 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '17';
-const APP_DATE = '2026-12-23';
+const APP_VERSION = '18';
+const APP_DATE = '2026-12-24';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-23',   // first day in the app; entries before it are cleared
+  start: '2026-12-24',   // first day in the app; entries before it are cleared
   startTarget: 215,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   calMax: 1900,          // calories above this are red
-  proteinMin: 170,       // protein (g) below this is red
-  priorStreak: [0, 0, 0], // days already in each habit chain before the start date, by column
+  proteinMin: 170,       // grams; only used to turn an old protein number into a check or X
+  priorStreak: [0, 0, 0, 0], // days already in each habit chain before the start date, by column
   longPressMs: 450,
   storageKey: 'tracker.v2',
   oldStorageKey: 'tracker.v1',
@@ -24,8 +24,6 @@ const METRICS = [
     fmt: v => v.toFixed(1), red: (v, r) => v > r1(r.target) },
   { key: 'cal', label: 'CAL', unit: '(kcal)', title: 'Calories', min: 0, max: 20000, chain: true,
     fmt: v => String(v), red: v => v > CONFIG.calMax },
-  { key: 'pro', label: 'PROT', unit: '(g)', title: 'Protein (g)', min: 0, max: 1000, chain: true,
-    fmt: v => String(v), red: v => v < CONFIG.proteinMin },
 ];
 
 const ROW_H = 46;  // keep in sync with --rh in styles.css
@@ -36,6 +34,9 @@ const NONE = 0, HIT = 1, MISS = 2, SKIP = 3;
 /* ================= icons ================= */
 /* Habits, identified only by position and icon. */
 const ICONS = [
+  '<svg viewBox="0 0 24 24">' +
+    '<text x="12" y="16.4" text-anchor="middle" font-size="11.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">170G</text>' +
+  '</svg>',
   '<svg viewBox="0 0 24 24">' +
     '<rect x="2.2" y="9.6" width="2.6" height="4.8" rx="1" fill="#cfd6dd"/>' +
     '<rect x="4.6" y="7.2" width="3.4" height="9.6" rx="1.2" fill="#cfd6dd"/>' +
@@ -88,7 +89,7 @@ function today() {
 }
 
 /* ================= data ================= */
-// { "YYYY-MM-DD": { w, cal, pro: number|null, h: [state, ...] } }  (one state per habit)
+// { "YYYY-MM-DD": { w, cal: number|null, h: [state, ...] } }  (one state per habit)
 let data = load();
 
 function load() {
@@ -96,9 +97,21 @@ function load() {
     const cur = localStorage.getItem(CONFIG.storageKey);
     if (cur) {
       const d = JSON.parse(cur) || {};
-      let dropped = false;
-      for (const k in d) if (k < CONFIG.start) { delete d[k]; dropped = true; }
-      if (dropped) localStorage.setItem(CONFIG.storageKey, JSON.stringify(d));
+      let changed = false;
+      for (const k in d) if (k < CONFIG.start) { delete d[k]; changed = true; }
+      // one-time change of layout: protein moves from a number to the first habit column
+      if (localStorage.getItem(CONFIG.storageKey + '.layout') !== '3') {
+        for (const k in d) {
+          const day = d[k];
+          const h = Array.isArray(day.h) ? day.h : [];
+          const p = typeof day.pro === 'number' ? (day.pro >= CONFIG.proteinMin ? HIT : MISS) : NONE;
+          day.h = [p, ...h.slice(0, 3)];
+          delete day.pro;
+        }
+        localStorage.setItem(CONFIG.storageKey + '.layout', '3');
+        changed = true;
+      }
+      if (changed) localStorage.setItem(CONFIG.storageKey, JSON.stringify(d));
       return d;
     }
     // one-time move from the old layout: keep weights, drop the old habits
@@ -108,6 +121,7 @@ function load() {
       if (k >= CONFIG.start && old[k] && typeof old[k].w === 'number') out[k] = { w: old[k].w };
     }
     localStorage.setItem(CONFIG.storageKey, JSON.stringify(out));
+    localStorage.setItem(CONFIG.storageKey + '.layout', '3');
     localStorage.removeItem(CONFIG.oldStorageKey);
     localStorage.removeItem(CONFIG.oldStorageKey + '.view');
     return out;
@@ -645,7 +659,7 @@ function showTip(i, X, Y, W) {
   tip.innerHTML = `<h4>${DOW[r.d.getDay()]} ${shortDate(r.d)}</h4>` +
     line('Weight', METRICS[0]) +
     `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
-    line('Calories', METRICS[1]) + line('Protein', METRICS[2]) +
+    line('Calories', METRICS[1]) +
     `<div class="tiph">${ICONS.map((svg, h) => {
       const s = eff(r, h);
       return `<span>${svg}<b class="${s === MISS ? 'over' : ''}">${s === HIT ? '✓' : s === MISS ? '✗' : '–'}</b></span>`;
@@ -736,7 +750,7 @@ function tapAt(x, y) {
   let best = null, bestD = 28;
   const span = view.b - view.a;
   rows.forEach(r => {
-    const has = r.w != null || r.cal != null || r.pro != null || r.h.some(s => s !== NONE);
+    const has = r.w != null || r.cal != null || r.h.some(s => s !== NONE);
     if (r.future || !has || r.i < view.a - 1 || r.i > view.b + 1) return;
     const px = geom.X(r.i);
     const dx = Math.abs(px - x);
