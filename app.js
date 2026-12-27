@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 const APP_DATE = '2026-12-27';
 
 /* ================= settings ================= */
