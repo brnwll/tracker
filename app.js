@@ -1,18 +1,18 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '19';
-const APP_DATE = '2026-12-25';
+const APP_VERSION = '20';
+const APP_DATE = '2026-12-27';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-25',   // first day in the app; entries before it are cleared
-  startTarget: 215,      // target weight on the first day (lbs)
+  start: '2026-12-27',   // first day in the app; entries before it are cleared
+  startTarget: 213,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   calMax: 1900,          // calories above this are red
-  proteinMin: 170,       // grams; only used to turn an old protein number into a check or X
-  priorStreak: [0, 0, 0, 0], // days already in each habit chain before the start date, by column
+  proteinMin: 150,       // grams; only used to turn an old protein number into a check or X
+  priorStreak: [0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
   longPressMs: 450,
   storageKey: 'tracker.v2',
   oldStorageKey: 'tracker.v1',
@@ -35,7 +35,7 @@ const NONE = 0, HIT = 1, MISS = 2, SKIP = 3;
 /* Habits, identified only by position and icon. */
 const ICONS = [
   '<svg viewBox="0 0 24 24">' +
-    '<text x="12" y="16.4" text-anchor="middle" font-size="11.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">170G</text>' +
+    '<text x="12" y="16.4" text-anchor="middle" font-size="11.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">150G</text>' +
   '</svg>',
   '<svg viewBox="0 0 24 24">' +
     '<rect x="2.2" y="9.6" width="2.6" height="4.8" rx="1" fill="#cfd6dd"/>' +
@@ -54,6 +54,9 @@ const ICONS = [
     '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
     '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>' +
   '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<text x="12" y="16.4" text-anchor="middle" font-size="11.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">\u226425G</text>' +
+  '</svg>',
 ];
 
 const MARK = {
@@ -68,6 +71,19 @@ const MARK = {
 
 const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
   '<path d="M5 4h12l-2.5 4L17 12H5z" fill="currentColor"/></svg>';
+
+/* Screen order of the columns after Target. Habits are stored by index in ICONS;
+   this only decides where each one is shown. */
+const COLUMNS = [
+  { m: 'w' },   // weight
+  { h: 3 },     // habit 4
+  { m: 'cal' }, // calories
+  { h: 4 },     // habit 5
+  { h: 0 },     // habit 1
+  { h: 2 },     // habit 3
+  { h: 1 },     // habit 2
+];
+const HABIT_ORDER = COLUMNS.filter(c => 'h' in c).map(c => c.h);
 
 /* ================= dates ================= */
 const DOW = ['Su', 'M', 'T', 'W', 'Th', 'F', 'Sa'];
@@ -238,6 +254,8 @@ const scroller = $('#scroller');
 
 function render() {
   const keepTop = scroller.scrollTop;
+  document.documentElement.style.setProperty('--cols',
+    COLUMNS.map(c => 'h' in c ? 'minmax(0, .84fr)' : 'minmax(0, 1.15fr)').join(' '));
   buildRows();
   const chains = ICONS.map((_, h) => chain(h));
   const mchains = {};
@@ -245,14 +263,16 @@ function render() {
 
   let html = '<div class="head"><div class="corner" data-act="info">DATE</div><div class="grid">';
   html += '<div class="lbl">TARGET<small>(lbs)</small></div>';
-  METRICS.forEach(m => {
+  COLUMNS.forEach(col => {
+    if ('h' in col) {
+      const s = streak(col.h);
+      html += `<div class="hicon">${ICONS[col.h]}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
+      return;
+    }
+    const m = METRICS.find(x => x.key === col.m);
     let st = '';
     if (m.chain) { const n = streakOf(r => effMetric(r, m)); st = `<span class="streak${n ? ' live' : ''}">${n}</span>`; }
     html += `<div class="lbl${m.chain ? ' chained' : ''}">${m.label}<small>${m.unit || '&nbsp;'}</small>${st}</div>`;
-  });
-  ICONS.forEach((svg, h) => {
-    const s = streak(h);
-    html += `<div class="hicon">${svg}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
   });
   html += '</div></div>';
 
@@ -271,7 +291,18 @@ function render() {
       html += '</div></div>';
       return;
     }
-    METRICS.forEach(m => {
+    COLUMNS.forEach(col => {
+      if ('h' in col) {
+        const h = col.h;
+        if (r.future) { html += '<div class="c hb"></div>'; return; }
+        const c = chains[h];
+        const s = eff(r, h);
+        const k = (c.up[i] ? ' up' : '') + (c.dn[i] ? ' dn' : '');
+        const mark = s > 0 ? `<span class="mark${s === SKIP && r.h[h] === NONE ? ' auto' : ''}">${MARK[s]}</span>` : '';
+        html += `<div class="c hb${k}" data-act="h" data-i="${i}" data-h="${h}">${mark}</div>`;
+        return;
+      }
+      const m = METRICS.find(x => x.key === col.m);
       const v = r[m.key];
       if (r.future) { html += '<div class="c"></div>'; return; }
       const attrs = `data-act="m" data-m="${m.key}" data-i="${i}"`;
@@ -286,14 +317,6 @@ function render() {
         ? '<span class="dash">-</span>'
         : `<span class="pill ${m.red(v, r) ? 'bad' : 'ok'}">${m.fmt(v)}</span>`;
       html += `<div class="c num ch${v == null ? ' none' : ''}${k}" ${attrs}>${inner}</div>`;
-    });
-    ICONS.forEach((_, h) => {
-      if (r.future) { html += '<div class="c hb"></div>'; return; }
-      const c = chains[h];
-      const s = eff(r, h);
-      const k = (c.up[i] ? ' up' : '') + (c.dn[i] ? ' dn' : '');
-      const mark = s > 0 ? `<span class="mark${s === SKIP && r.h[h] === NONE ? ' auto' : ''}">${MARK[s]}</span>` : '';
-      html += `<div class="c hb${k}" data-act="h" data-i="${i}" data-h="${h}">${mark}</div>`;
     });
     html += '</div></div>';
   });
@@ -660,7 +683,8 @@ function showTip(i, X, Y, W) {
     line('Weight', METRICS[0]) +
     `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
     line('Calories', METRICS[1]) +
-    `<div class="tiph">${ICONS.map((svg, h) => {
+    `<div class="tiph">${HABIT_ORDER.map(h => {
+      const svg = ICONS[h];
       const s = eff(r, h);
       return `<span>${svg}<b class="${s === MISS ? 'over' : ''}">${s === HIT ? '✓' : s === MISS ? '✗' : '–'}</b></span>`;
     }).join('')}</div>`;
