@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 const APP_DATE = '2026-12-27';
 
 /* ================= settings ================= */
@@ -11,7 +11,8 @@ const CONFIG = {
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   calMax: 1900,          // calories above this are red
-  proteinMin: 150,       // grams; only used to turn an old protein number into a check or X
+  carbMax: 25,           // carbs (g) above this are red
+  proteinMin: 150,       // protein (g) below this is red
   priorStreak: [0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
   longPressMs: 450,
   storageKey: 'tracker.v2',
@@ -24,6 +25,10 @@ const METRICS = [
     fmt: v => v.toFixed(1), red: (v, r) => v > r1(r.target) },
   { key: 'cal', label: 'CAL', unit: '(kcal)', title: 'Calories', min: 0, max: 20000, chain: true,
     fmt: v => String(v), red: v => v > CONFIG.calMax },
+  { key: 'carb', label: 'CARB', unit: '(\u2264' + CONFIG.carbMax + 'g)', title: 'Carbs (g)', min: 0, max: 2000, chain: true,
+    fmt: v => String(v), red: v => v > CONFIG.carbMax },
+  { key: 'prot', label: 'PROT', unit: '(\u2265' + CONFIG.proteinMin + 'g)', title: 'Protein (g)', min: 0, max: 2000, chain: true,
+    fmt: v => String(v), red: v => v < CONFIG.proteinMin },
 ];
 
 const ROW_H = 46;  // keep in sync with --rh in styles.css
@@ -75,14 +80,15 @@ const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" stro
 /* Screen order of the columns after Target. Habits are stored by index in ICONS;
    this only decides where each one is shown. */
 const COLUMNS = [
-  { m: 'w' },   // weight
-  { h: 3 },     // habit 4
-  { m: 'cal' }, // calories
-  { h: 4 },     // habit 5
-  { h: 0 },     // habit 1
-  { h: 2 },     // habit 3
-  { h: 1 },     // habit 2
+  { m: 'w' },                  // weight
+  { h: 3 },                    // habit 4
+  { m: 'cal' },                // calories
+  { m: 'carb', narrow: true }, // carbs (g)
+  { m: 'prot', narrow: true }, // protein (g)
+  { h: 2 },                    // habit 3
+  { h: 1 },                    // habit 2
 ];
+// Habits 1 and 5 are no longer shown (now number columns); their slots stay so saved data lines up.
 const HABIT_ORDER = COLUMNS.filter(c => 'h' in c).map(c => c.h);
 
 /* ================= dates ================= */
@@ -255,7 +261,7 @@ const scroller = $('#scroller');
 function render() {
   const keepTop = scroller.scrollTop;
   document.documentElement.style.setProperty('--cols',
-    COLUMNS.map(c => 'h' in c ? 'minmax(0, .84fr)' : 'minmax(0, 1.15fr)').join(' '));
+    COLUMNS.map(c => 'h' in c ? 'minmax(0, .8fr)' : c.narrow ? 'minmax(0, .95fr)' : 'minmax(0, 1.15fr)').join(' '));
   buildRows();
   const chains = ICONS.map((_, h) => chain(h));
   const mchains = {};
@@ -682,7 +688,7 @@ function showTip(i, X, Y, W) {
   tip.innerHTML = `<h4>${DOW[r.d.getDay()]} ${shortDate(r.d)}</h4>` +
     line('Weight', METRICS[0]) +
     `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
-    line('Calories', METRICS[1]) +
+    line('Calories', METRICS[1]) + line('Carbs', METRICS[2]) + line('Protein', METRICS[3]) +
     `<div class="tiph">${HABIT_ORDER.map(h => {
       const svg = ICONS[h];
       const s = eff(r, h);
@@ -774,7 +780,7 @@ function tapAt(x, y) {
   let best = null, bestD = 28;
   const span = view.b - view.a;
   rows.forEach(r => {
-    const has = r.w != null || r.cal != null || r.h.some(s => s !== NONE);
+    const has = METRICS.some(m => r[m.key] != null) || r.h.some(s => s !== NONE);
     if (r.future || !has || r.i < view.a - 1 || r.i > view.b + 1) return;
     const px = geom.X(r.i);
     const dx = Math.abs(px - x);
