@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 const APP_DATE = '2026-12-28';
 
 /* ================= settings ================= */
@@ -407,6 +407,7 @@ function openInfo() {
       <div><span>Released</span><b>${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}</b></div>
       <div><span>Days logged</span><b>${days}</b></div>
       <div><span>Goal</span><b>${CONFIG.goalWeight} by ${shortDate(parseKey(CONFIG.goalDate))}</b></div>
+      <div class="diag"><span>Screen</span><b>${screenInfo.innerH}/${screenInfo.screenH}/${screenInfo.lvh} ${screenInfo.standalone ? 'app' : 'web'}${screenInfo.strip ? ' strip' : ''}</b></div>
     </div>
     <div class="btns">
       <button type="button" data-cmd="cancel">Close</button>
@@ -775,11 +776,19 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
 // A Home Screen app on iPhone can get a window shorter than the screen, leaving a
 // strip under the app. The page behind is the footer's color, so the strip reads as
 // part of the footer; in that case the footer needs no extra room for the home bar.
+const screenInfo = {};
 function fitScreen() {
-  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const standalone = navigator.standalone === true ||
+    matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
   const screenH = innerHeight >= innerWidth ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  const strip = standalone && screenH - innerHeight > 20;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  const lvh = probe.offsetHeight;
+  probe.remove();
+  const strip = standalone && (screenH - innerHeight > 20 || lvh - innerHeight > 20);
   document.documentElement.classList.toggle('short-window', strip);
+  Object.assign(screenInfo, { standalone, screenH, innerH: innerHeight, lvh, strip });
 }
 fitScreen();
 addEventListener('resize', fitScreen);
