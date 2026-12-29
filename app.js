@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 const APP_DATE = '2026-12-28';
 
 /* ================= settings ================= */
@@ -680,9 +680,7 @@ chartbox.addEventListener('pointerdown', e => {
   try { chartbox.setPointerCapture(e.pointerId); } catch {}
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const rect = chartbox.getBoundingClientRect();
-  if (ptrs.size === 1 && e.clientX - rect.left < 22) {
-    gest = { kind: 'edge', x0: e.clientX, y0: e.clientY, moved: true, rect };
-  } else if (ptrs.size === 1) {
+  if (ptrs.size === 1) {
     gest = { kind: 'pan', x0: e.clientX, y0: e.clientY, t0: performance.now(), v0: { ...view }, moved: false, rect };
   } else if (ptrs.size === 2) {
     const [p, q] = [...ptrs.values()];
@@ -718,12 +716,6 @@ chartbox.addEventListener('pointermove', e => {
 function endPointer(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
-  if (gest && gest.kind === 'edge') {
-    const dx = e.clientX - gest.x0, dy = e.clientY - gest.y0;
-    gest = null;
-    if (e.type === 'pointerup' && dx > 60 && Math.abs(dx) > Math.abs(dy) * 2) { setView('list'); slideIn(listView, -60); }
-    return;
-  }
   if (gest && gest.kind === 'pan' && !gest.moved && e.type === 'pointerup' && performance.now() - gest.t0 < 350) {
     const x = e.clientX - gest.rect.left, y = e.clientY - gest.rect.top;
     const now = performance.now();
@@ -780,43 +772,17 @@ function setView(v) {
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
 
 /* ================= screen size ================= */
-// In a Home Screen app iOS can report the window shorter than the screen, which
-// left a gap under the footer. Use the screen's own height there instead.
+// A Home Screen app on iPhone can get a window shorter than the screen, leaving a
+// strip under the app. The page behind is the footer's color, so the strip reads as
+// part of the footer; in that case the footer needs no extra room for the home bar.
 function fitScreen() {
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (!standalone) { document.documentElement.style.removeProperty('--app-h'); return; }
-  const portrait = innerHeight >= innerWidth;
-  const h = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  document.documentElement.style.setProperty('--app-h', Math.max(h, innerHeight) + 'px');
+  const screenH = innerHeight >= innerWidth ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  const strip = standalone && screenH - innerHeight > 20;
+  document.documentElement.classList.toggle('short-window', strip);
 }
 fitScreen();
-addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
-
-/* ================= swipe between views ================= */
-// List: swipe left for the chart. Chart: swipe right on the header,
-// or from the left edge of the chart, to go back (dragging the chart itself pans it).
-function slideIn(el, from) {
-  if (el.animate) el.animate([{ transform: `translateX(${from}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }],
-    { duration: 200, easing: 'ease-out' });
-}
-function swipeOn(el, dir, go) {
-  let t = null;
-  el.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || !sheet.hidden) { t = null; return; }
-    t = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: performance.now() };
-  }, { passive: true });
-  el.addEventListener('touchend', e => {
-    if (!t) return;
-    const p = e.changedTouches[0];
-    const dx = p.clientX - t.x, dy = p.clientY - t.y;
-    const quick = performance.now() - t.at < 700;
-    t = null;
-    if (quick && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Math.sign(dx) === dir) go();
-  }, { passive: true });
-}
-swipeOn(scroller, -1, () => { setView('chart'); slideIn(chartView, 60); });
-swipeOn($('.chead'), 1, () => { setView('list'); slideIn(listView, -60); });
-swipeOn($('.ctools'), 1, () => { setView('list'); slideIn(listView, -60); });
+addEventListener('resize', fitScreen);
 
 /* ================= misc ================= */
 let toastTimer;

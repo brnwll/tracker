@@ -55,10 +55,7 @@ body {
 
 .app {
   position: fixed;
-  top: 0; left: 0; right: 0;
-  /* app.js sets --app-h to the real screen height in a Home Screen app,
-     where iOS can report the window as shorter than the screen */
-  height: var(--app-h, 100%);
+  inset: 0;
   background: var(--bg);
 }
 
@@ -67,6 +64,7 @@ body {
   left: 0; right: 0; top: 0;
   bottom: calc(var(--fh) + var(--sab));
 }
+.short-window .view { bottom: var(--fh); }
 .view[hidden] { display: none; }
 
 /* date-column strip so it runs to the bottom of the list */
@@ -404,6 +402,11 @@ body {
   left: 0; right: 0; bottom: 0;
   height: calc(var(--fh) + var(--sab));
   padding-bottom: var(--sab);
+}
+/* the strip under a short window already clears the home bar */
+.short-window .footer {
+  height: var(--fh);
+  padding-bottom: 0;
   display: flex;
   background: var(--head);
   border-top: 1px solid var(--head-line);

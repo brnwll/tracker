@@ -7,7 +7,6 @@ Data is stored only on the device (localStorage). Nothing is sent anywhere, and 
 ## Use
 - **Long-press a habit cell** to mark it Hit, Miss, Skip or Clear.
 - **Long-press a weight cell** to enter or edit it.
-- **Swipe left** on the list for the chart; **swipe right** on the chart's header (or from its left edge) to go back.
 - Past days you didn't touch count as skips. Only a Miss breaks a chain.
 
 ## Settings
