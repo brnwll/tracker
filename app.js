@@ -1,19 +1,17 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '22';
-const APP_DATE = '2026-12-27';
+const APP_VERSION = '23';
+const APP_DATE = '2026-12-28';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-27',   // first day in the app; entries before it are cleared
+  start: '2026-12-29',   // first day in the app; entries before it are cleared
   startTarget: 213,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
-  calMax: 1900,          // calories above this are red
-  carbMax: 25,           // carbs (g) above this are red
-  proteinMin: 150,       // protein (g) below this is red
-  priorStreak: [0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
+  proteinMin: 150,       // grams; only used to turn an old protein number into a check or X
+  priorStreak: [0, 0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
   longPressMs: 450,
   storageKey: 'tracker.v2',
   oldStorageKey: 'tracker.v1',
@@ -23,12 +21,6 @@ const CONFIG = {
 const METRICS = [
   { key: 'w', label: 'WEIGHT', unit: '(lbs)', title: 'Weight', dec: true, min: 50, max: 600,
     fmt: v => v.toFixed(1), red: (v, r) => v > r1(r.target) },
-  { key: 'cal', label: 'CAL', unit: '(kcal)', title: 'Calories', min: 0, max: 20000, chain: true,
-    fmt: v => String(v), red: v => v > CONFIG.calMax },
-  { key: 'carb', label: 'CARB', unit: '(\u2264' + CONFIG.carbMax + 'g)', title: 'Carbs (g)', min: 0, max: 2000, chain: true,
-    fmt: v => String(v), red: v => v > CONFIG.carbMax },
-  { key: 'prot', label: 'PROT', unit: '(\u2265' + CONFIG.proteinMin + 'g)', title: 'Protein (g)', min: 0, max: 2000, chain: true,
-    fmt: v => String(v), red: v => v < CONFIG.proteinMin },
 ];
 
 const ROW_H = 46;  // keep in sync with --rh in styles.css
@@ -62,6 +54,9 @@ const ICONS = [
   '<svg viewBox="0 0 24 24">' +
     '<text x="12" y="16.4" text-anchor="middle" font-size="11.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">\u226425G</text>' +
   '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<text x="12" y="16.2" text-anchor="middle" font-size="10.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">1900</text>' +
+  '</svg>',
 ];
 
 const MARK = {
@@ -80,15 +75,14 @@ const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" stro
 /* Screen order of the columns after Target. Habits are stored by index in ICONS;
    this only decides where each one is shown. */
 const COLUMNS = [
-  { m: 'w' },                  // weight
-  { h: 3 },                    // habit 4
-  { m: 'cal' },                // calories
-  { m: 'carb', narrow: true }, // carbs (g)
-  { m: 'prot', narrow: true }, // protein (g)
-  { h: 2 },                    // habit 3
-  { h: 1 },                    // habit 2
+  { m: 'w' }, // weight
+  { h: 3 },   // habit 4
+  { h: 5 },   // habit 6
+  { h: 4 },   // habit 5
+  { h: 0 },   // habit 1
+  { h: 2 },   // habit 3
+  { h: 1 },   // habit 2
 ];
-// Habits 1 and 5 are no longer shown (now number columns); their slots stay so saved data lines up.
 const HABIT_ORDER = COLUMNS.filter(c => 'h' in c).map(c => c.h);
 
 /* ================= dates ================= */
@@ -261,7 +255,7 @@ const scroller = $('#scroller');
 function render() {
   const keepTop = scroller.scrollTop;
   document.documentElement.style.setProperty('--cols',
-    COLUMNS.map(c => 'h' in c ? 'minmax(0, .8fr)' : c.narrow ? 'minmax(0, .95fr)' : 'minmax(0, 1.15fr)').join(' '));
+    COLUMNS.map(c => 'h' in c ? 'minmax(0, .82fr)' : 'minmax(0, 1.15fr)').join(' '));
   buildRows();
   const chains = ICONS.map((_, h) => chain(h));
   const mchains = {};
@@ -555,7 +549,7 @@ function renderChart() {
 
   const pad = { l: 38, r: 14, t: 12, b: 26 };
   const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-  const calH = Math.round(ph * 0.24), wph = ph - calH - 16; // calorie band at the bottom, weight above
+  const wph = ph;
   const base = pad.t + ph;
   const X = i => pad.l + (i - a) / span * pw;
   const Y = v => pad.t + (hi - v) / (hi - lo) * wph;
@@ -588,44 +582,12 @@ function renderChart() {
     if (x >= pad.l + 12 && x <= W - pad.r - 14) labels += `<text x="${f(x)}" y="${H - pad.b + 17}" text-anchor="middle" font-size="12" fill="#6f7a86">${lab}</text>`;
   }
 
-  // calories: daily bars, weekly averages when zoomed out past ~3 months
-  const weekly = span > 100;
-  const bars = [];
-  if (weekly) {
-    for (let w0 = Math.floor(i0 / 7) * 7; w0 <= i1; w0 += 7) {
-      const vals = rows.slice(w0, Math.min(w0 + 7, lastI + 1)).filter(r => !r.future && r.cal != null).map(r => r.cal);
-      if (vals.length) bars.push({ x0: X(w0), x1: X(Math.min(w0 + 7, lastI + 1)), v: vals.reduce((p, q) => p + q, 0) / vals.length });
-    }
-  } else {
-    const bw = pw / span;
-    for (let i = Math.max(0, i0 - 1); i <= Math.min(lastI, i1 + 1); i++) {
-      const r = rows[i];
-      if (!r.future && r.cal != null) bars.push({ x0: X(i) - bw / 2, x1: X(i) + bw / 2, v: r.cal, sel: i === tipIdx });
-    }
-  }
-  const calTop = Math.max(2500, Math.ceil(Math.max(0, ...bars.map(q => q.v)) * 1.08 / 500) * 500);
-  const CY = v => base - v / calTop * calH;
-  bars.forEach(q => {
-    const slot = q.x1 - q.x0, w = Math.min(slot, weekly ? slot : 26), gap = Math.min(w * 0.28, 6);
-    q.x0 += (slot - w) / 2;
-    const over = q.v > CONFIG.calMax;
-    const fill = over ? (q.sel ? '#ff6b66' : '#7a3b3b') : (q.sel ? '#7d8ea0' : '#3a4757');
-    s += `<rect x="${f(q.x0 + gap / 2)}" y="${f(CY(q.v))}" width="${f(Math.max(1, w - gap))}" height="${f(base - CY(q.v))}" rx="${w > 8 ? 2 : 0}" fill="${fill}"/>`;
-  });
-
   // today
   if (todayIdx >= 0 && todayIdx <= lastI) {
     const x = f(X(todayIdx));
     s += `<line x1="${x}" x2="${x}" y1="${pad.t}" y2="${base}" stroke="#7fb2e0" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
   }
   s += '</g>';
-
-  // calorie limit line and its label
-  const ly = f(CY(CONFIG.calMax));
-  s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${ly}" y2="${ly}" stroke="#ff6b66" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>`;
-  s += `<text x="${pad.l - 6}" y="${f(+ly + 4)}" text-anchor="end" font-size="11" fill="#9a6b6b">${CONFIG.calMax}</text>`;
-  s += `<text x="${pad.l + 4}" y="${f(base - calH - 4)}" font-size="11" letter-spacing=".06em" fill="#6f7a86">${weekly ? 'CALORIES · WEEKLY AVG' : 'CALORIES'}</text>`;
-  s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${f(base)}" y2="${f(base)}" stroke="#2a313a"/>`;
 
   s += '<g clip-path="url(#plot)">';
 
@@ -688,7 +650,7 @@ function showTip(i, X, Y, W) {
   tip.innerHTML = `<h4>${DOW[r.d.getDay()]} ${shortDate(r.d)}</h4>` +
     line('Weight', METRICS[0]) +
     `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
-    line('Calories', METRICS[1]) + line('Carbs', METRICS[2]) + line('Protein', METRICS[3]) +
+
     `<div class="tiph">${HABIT_ORDER.map(h => {
       const svg = ICONS[h];
       const s = eff(r, h);
@@ -718,7 +680,9 @@ chartbox.addEventListener('pointerdown', e => {
   try { chartbox.setPointerCapture(e.pointerId); } catch {}
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const rect = chartbox.getBoundingClientRect();
-  if (ptrs.size === 1) {
+  if (ptrs.size === 1 && e.clientX - rect.left < 22) {
+    gest = { kind: 'edge', x0: e.clientX, y0: e.clientY, moved: true, rect };
+  } else if (ptrs.size === 1) {
     gest = { kind: 'pan', x0: e.clientX, y0: e.clientY, t0: performance.now(), v0: { ...view }, moved: false, rect };
   } else if (ptrs.size === 2) {
     const [p, q] = [...ptrs.values()];
@@ -754,6 +718,12 @@ chartbox.addEventListener('pointermove', e => {
 function endPointer(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
+  if (gest && gest.kind === 'edge') {
+    const dx = e.clientX - gest.x0, dy = e.clientY - gest.y0;
+    gest = null;
+    if (e.type === 'pointerup' && dx > 60 && Math.abs(dx) > Math.abs(dy) * 2) { setView('list'); slideIn(listView, -60); }
+    return;
+  }
   if (gest && gest.kind === 'pan' && !gest.moved && e.type === 'pointerup' && performance.now() - gest.t0 < 350) {
     const x = e.clientX - gest.rect.left, y = e.clientY - gest.rect.top;
     const now = performance.now();
@@ -808,6 +778,45 @@ function setView(v) {
   else { render(); scrollToToday(); }
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
+
+/* ================= screen size ================= */
+// In a Home Screen app iOS can report the window shorter than the screen, which
+// left a gap under the footer. Use the screen's own height there instead.
+function fitScreen() {
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (!standalone) { document.documentElement.style.removeProperty('--app-h'); return; }
+  const portrait = innerHeight >= innerWidth;
+  const h = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  document.documentElement.style.setProperty('--app-h', Math.max(h, innerHeight) + 'px');
+}
+fitScreen();
+addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
+
+/* ================= swipe between views ================= */
+// List: swipe left for the chart. Chart: swipe right on the header,
+// or from the left edge of the chart, to go back (dragging the chart itself pans it).
+function slideIn(el, from) {
+  if (el.animate) el.animate([{ transform: `translateX(${from}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }],
+    { duration: 200, easing: 'ease-out' });
+}
+function swipeOn(el, dir, go) {
+  let t = null;
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || !sheet.hidden) { t = null; return; }
+    t = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: performance.now() };
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (!t) return;
+    const p = e.changedTouches[0];
+    const dx = p.clientX - t.x, dy = p.clientY - t.y;
+    const quick = performance.now() - t.at < 700;
+    t = null;
+    if (quick && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Math.sign(dx) === dir) go();
+  }, { passive: true });
+}
+swipeOn(scroller, -1, () => { setView('chart'); slideIn(chartView, 60); });
+swipeOn($('.chead'), 1, () => { setView('list'); slideIn(listView, -60); });
+swipeOn($('.ctools'), 1, () => { setView('list'); slideIn(listView, -60); });
 
 /* ================= misc ================= */
 let toastTimer;

@@ -56,9 +56,9 @@ body {
 .app {
   position: fixed;
   top: 0; left: 0; right: 0;
-  /* iOS Home Screen apps can report a short screen; use the full height */
-  height: 100vh;
-  height: 100lvh;
+  /* app.js sets --app-h to the real screen height in a Home Screen app,
+     where iOS can report the window as shorter than the screen */
+  height: var(--app-h, 100%);
   background: var(--bg);
 }
 
@@ -83,6 +83,7 @@ body {
   inset: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
   scrollbar-width: none;
@@ -509,7 +510,7 @@ body {
 .tip span { color: var(--label); }
 .tip b { font-weight: 600; }
 .tip b.over { color: var(--red); }
-.tip .tiph { justify-content: space-around; margin-top: 4px; padding-top: 5px; border-top: 1px solid #34404c; }
+.tip .tiph { flex-wrap: wrap; justify-content: flex-start; gap: 4px 10px; margin-top: 4px; padding-top: 5px; border-top: 1px solid #34404c; }
 .tip .tiph span { display: flex; align-items: center; gap: 4px; color: var(--ink); }
 .tip .tiph svg { width: 18px; height: 18px; }
 .chartbox > svg { position: absolute; inset: 0; display: block; }
