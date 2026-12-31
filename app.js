@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 const APP_DATE = '2026-12-31';
 
 /* ================= settings ================= */
@@ -100,6 +100,9 @@ const PAGES = [
   [{ t: 1 }, { m: 'w' }, { h: 3 }, { h: 5 }, { h: 0 }, { h: 2 }, { h: 1 }], // swipe left for the next page
   [{ h: 4 }, { h: 6 }, { h: 7 }, { h: 8 }],
 ];
+/* Short text labels shown instead of the icon, by habit index. */
+const LABELS = { 4: 'CARB', 6: 'NP', 7: 'NF', 8: 'PH' };
+const habitHead = h => LABELS[h] ? `<span class="htext">${LABELS[h]}</span>` : ICONS[h];
 const HABIT_ORDER = PAGES.flat().filter(c => 'h' in c).map(c => c.h);
 const colWidth = c => ('h' in c ? 'minmax(0, .82fr)' : 'minmax(0, 1.15fr)');
 
@@ -286,7 +289,7 @@ function render() {
       if (col.t) { html += `<div class="hicon">${TARGET_ICON}<span class="streak">lbs</span></div>`; return; }
       if (col.m) { html += `<div class="hicon">${WEIGHT_ICON}<span class="streak">lbs</span></div>`; return; }
       const s = streak(col.h);
-      html += `<div class="hicon">${ICONS[col.h]}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
+      html += `<div class="hicon">${habitHead(col.h)}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
     });
     html += '</div>';
   });
@@ -412,7 +415,7 @@ function openHabit(i, h) {
   const opts = [[HIT, 'Hit'], [MISS, 'Miss'], [SKIP, 'Skip'], [NONE, 'Clear']]
     .map(([s, l]) => `<button class="opt${cur === s && s !== NONE ? ' on' : ''}" data-cmd="set" data-s="${s}">${MARK[s]}<span>${l}</span></button>`)
     .join('');
-  openSheet(`<h3>${ICONS[h]}<span>${DOW[r.d.getDay()]} ${shortDate(r.d)}</span></h3><div class="opts">${opts}</div>`);
+  openSheet(`<h3>${habitHead(h)}<span>${DOW[r.d.getDay()]} ${shortDate(r.d)}</span></h3><div class="opts">${opts}</div>`);
 }
 
 function openInfo() {
@@ -671,7 +674,7 @@ function showTip(i, X, Y, W) {
     `<div><span>Target</span><b>${r1(r.target).toFixed(1)}</b></div>` +
 
     `<div class="tiph">${HABIT_ORDER.map(h => {
-      const svg = ICONS[h];
+      const svg = habitHead(h);
       const s = eff(r, h);
       return `<span>${svg}<b class="${s === MISS ? 'over' : ''}">${s === HIT ? '✓' : s === MISS ? '✗' : '–'}</b></span>`;
     }).join('')}</div>`;
