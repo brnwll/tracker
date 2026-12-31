@@ -1,13 +1,13 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '25';
-const APP_DATE = '2026-12-28';
+const APP_VERSION = '26';
+const APP_DATE = '2026-12-31';
 
 /* ================= settings ================= */
 const CONFIG = {
-  start: '2026-12-29',   // first day in the app; entries before it are cleared
-  startTarget: 213,      // target weight on the first day (lbs)
+  start: '2027-01-01',   // first day in the app; entries before it are cleared
+  startTarget: 215,      // target weight on the first day (lbs)
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   proteinMin: 150,       // grams; only used to turn an old protein number into a check or X
@@ -78,10 +78,10 @@ const COLUMNS = [
   { m: 'w' }, // weight
   { h: 3 },   // habit 4
   { h: 5 },   // habit 6
-  { h: 4 },   // habit 5
   { h: 0 },   // habit 1
   { h: 2 },   // habit 3
   { h: 1 },   // habit 2
+  { h: 4 },   // habit 5
 ];
 const HABIT_ORDER = COLUMNS.filter(c => 'h' in c).map(c => c.h);
 
