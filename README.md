@@ -7,10 +7,11 @@ Data is stored only on the device (localStorage). Nothing is sent anywhere, and 
 ## Use
 - **Long-press a habit cell** to mark it Hit, Miss, Skip or Clear.
 - **Long-press a weight cell** to enter or edit it.
+- **Swipe left** on the list for the second page of habits; the date column stays in place.
 - Past days you didn't touch count as skips. Only a Miss breaks a chain.
 
 ## Settings
-These are at the top of `app.js` (`CONFIG`): start date, starting target, goal weight and goal date, the column order (`COLUMNS`). The target falls in a straight line from the start to the goal date, where the rows end and the goal row is highlighted.
+These are at the top of `app.js` (`CONFIG`): start date, starting target, goal weight and goal date, the column order on each page (`PAGES`). The target falls in a straight line from the start to the goal date, where the rows end and the goal row is highlighted.
 
 ## Deploy (GitHub Pages)
 1. Push these files to the root of the `tracker` repo.

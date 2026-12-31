@@ -1,7 +1,7 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 const APP_DATE = '2026-12-31';
 
 /* ================= settings ================= */
@@ -11,7 +11,7 @@ const CONFIG = {
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   proteinMin: 150,       // grams; only used to turn an old protein number into a check or X
-  priorStreak: [0, 0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
+  priorStreak: [0, 0, 0, 0, 0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
   longPressMs: 450,
   storageKey: 'tracker.v2',
   oldStorageKey: 'tracker.v1',
@@ -24,6 +24,7 @@ const METRICS = [
 ];
 
 const ROW_H = 46;  // keep in sync with --rh in styles.css
+const DATE_W = 84; // keep in sync with --dw in styles.css
 
 /* habit cell states */
 const NONE = 0, HIT = 1, MISS = 2, SKIP = 3;
@@ -57,6 +58,22 @@ const ICONS = [
   '<svg viewBox="0 0 24 24">' +
     '<text x="12" y="16.2" text-anchor="middle" font-size="10.5" font-weight="600" font-family="Barlow Condensed, Arial Narrow, sans-serif" fill="#cfd6dd">1900</text>' +
   '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<text x="12" y="14.7" text-anchor="middle" font-size="6.9" font-weight="800" font-family="system-ui, sans-serif" fill="#cfd6dd">18+</text>' +
+    '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
+    '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>' +
+  '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<rect x="6.5" y="10.5" width="11" height="8.5" rx="1.6" fill="#cfd6dd"/>' +
+    '<path d="M8.8 10.5V8.2a3.2 3.2 0 0 1 6.4 0v2.3" fill="none" stroke="#cfd6dd" stroke-width="1.8"/>' +
+    '<circle cx="12" cy="14.6" r="1.3" fill="#14181d"/>' +
+  '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<rect x="8.3" y="4.9" width="7.4" height="14.2" rx="1.6" fill="#cfd6dd"/>' +
+    '<rect x="9.2" y="6.5" width="5.6" height="10.4" rx=".5" fill="#5f87ad"/>' +
+    '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
+    '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>' +
+  '</svg>',
 ];
 
 const MARK = {
@@ -72,18 +89,19 @@ const MARK = {
 const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
   '<path d="M5 4h12l-2.5 4L17 12H5z" fill="currentColor"/></svg>';
 
+const TARGET_ICON = '<svg viewBox="0 0 24 24" aria-label="Target"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#cfd6dd" stroke-width="1.8"/>' +
+  '<circle cx="12" cy="12" r="4.6" fill="none" stroke="#cfd6dd" stroke-width="1.8"/><circle cx="12" cy="12" r="1.6" fill="#ff6b66"/></svg>';
+const WEIGHT_ICON = '<svg viewBox="0 0 24 24" aria-label="Weight"><rect x="3.5" y="4.5" width="17" height="15" rx="4" fill="none" stroke="#cfd6dd" stroke-width="1.8"/>' +
+  '<path d="M8.4 10.6a3.6 3.6 0 0 1 7.2 0" fill="none" stroke="#cfd6dd" stroke-width="1.8" stroke-linecap="round"/><path d="M12 10.6l1.8-2" stroke="#ff6b66" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
 /* Screen order of the columns after Target. Habits are stored by index in ICONS;
    this only decides where each one is shown. */
-const COLUMNS = [
-  { m: 'w' }, // weight
-  { h: 3 },   // habit 4
-  { h: 5 },   // habit 6
-  { h: 0 },   // habit 1
-  { h: 2 },   // habit 3
-  { h: 1 },   // habit 2
-  { h: 4 },   // habit 5
+const PAGES = [
+  [{ t: 1 }, { m: 'w' }, { h: 3 }, { h: 5 }, { h: 0 }, { h: 2 }, { h: 1 }], // swipe left for the next page
+  [{ h: 4 }, { h: 6 }, { h: 7 }, { h: 8 }],
 ];
-const HABIT_ORDER = COLUMNS.filter(c => 'h' in c).map(c => c.h);
+const HABIT_ORDER = PAGES.flat().filter(c => 'h' in c).map(c => c.h);
+const colWidth = c => ('h' in c ? 'minmax(0, .82fr)' : 'minmax(0, 1.15fr)');
 
 /* ================= dates ================= */
 const DOW = ['Su', 'M', 'T', 'W', 'Th', 'F', 'Sa'];
@@ -253,29 +271,28 @@ const $ = s => document.querySelector(s);
 const scroller = $('#scroller');
 
 function render() {
-  const keepTop = scroller.scrollTop;
-  document.documentElement.style.setProperty('--cols',
-    COLUMNS.map(c => 'h' in c ? 'minmax(0, .82fr)' : 'minmax(0, 1.15fr)').join(' '));
+  const keepTop = scroller.scrollTop, keepLeft = scroller.scrollLeft;
+  const pw = Math.max(240, $('.app').clientWidth - DATE_W);
+  document.documentElement.style.setProperty('--pw', pw + 'px');
   buildRows();
   const chains = ICONS.map((_, h) => chain(h));
-  const mchains = {};
-  METRICS.forEach(m => { if (m.chain) mchains[m.key] = chainOf(r => effMetric(r, m)); });
+  const tpl = PAGES.map(p => p.map(colWidth).join(' '));
 
-  let html = '<div class="head"><div class="corner" data-act="info">DATE</div><div class="grid">';
-  html += '<div class="lbl">TARGET<small>(lbs)</small></div>';
-  COLUMNS.forEach(col => {
-    if ('h' in col) {
+  // header
+  let html = '<div class="head"><div class="corner" data-act="info">DATE<span class="dots"><i class="on"></i><i></i></span></div>';
+  PAGES.forEach((page, pi) => {
+    html += `<div class="grid page" style="grid-template-columns: ${tpl[pi]}">`;
+    page.forEach(col => {
+      if (col.t) { html += `<div class="hicon">${TARGET_ICON}<span class="streak">lbs</span></div>`; return; }
+      if (col.m) { html += `<div class="hicon">${WEIGHT_ICON}<span class="streak">lbs</span></div>`; return; }
       const s = streak(col.h);
       html += `<div class="hicon">${ICONS[col.h]}<span class="streak${s ? ' live' : ''}">${s}</span></div>`;
-      return;
-    }
-    const m = METRICS.find(x => x.key === col.m);
-    let st = '';
-    if (m.chain) { const n = streakOf(r => effMetric(r, m)); st = `<span class="streak${n ? ' live' : ''}">${n}</span>`; }
-    html += `<div class="lbl${m.chain ? ' chained' : ''}">${m.label}<small>${m.unit || '&nbsp;'}</small>${st}</div>`;
+    });
+    html += '</div>';
   });
-  html += '</div></div>';
+  html += '</div>';
 
+  // rows
   rows.forEach((r, i) => {
     const cls = (r.today ? ' today' : r.future ? ' future' : '') + (r.goal ? ' goal' : '') + (i === 0 ? ' start' : '');
     const tgt = r1(r.target);
@@ -283,16 +300,24 @@ function render() {
     html += i === 0
       ? `<div class="date"><span class="startdate"><small>START</small><span><b>${DOW[r.d.getDay()]}</b>${shortDate(r.d)}</span></span></div>`
       : `<div class="date"><b>${DOW[r.d.getDay()]}</b>${shortDate(r.d)}</div>`;
-    html += '<div class="grid">';
-    html += `<div class="c tgt">${r.goal && !r.future ? FLAG : ''}${tgt.toFixed(1)}</div>`;
-    if (r.future && r.goal) {
-      html += '<div class="c"></div>';
-      html += `<div class="goaltag">${FLAG}GOAL ${CONFIG.goalWeight}</div>`;
-      html += '</div></div>';
-      return;
-    }
-    COLUMNS.forEach(col => {
-      if ('h' in col) {
+    PAGES.forEach((page, pi) => {
+      html += `<div class="grid" style="grid-template-columns: ${tpl[pi]}">`;
+      if (r.future && r.goal && pi === 0) {
+        html += `<div class="c tgt">${tgt.toFixed(1)}</div><div class="c"></div>`;
+        html += `<div class="goaltag">${FLAG}GOAL ${CONFIG.goalWeight}</div></div>`;
+        return;
+      }
+      page.forEach(col => {
+        if (col.t) { html += `<div class="c tgt">${r.goal && !r.future ? FLAG : ''}${tgt.toFixed(1)}</div>`; return; }
+        if (col.m) {
+          const m = METRICS.find(x => x.key === col.m);
+          const v = r[m.key];
+          if (r.future) { html += '<div class="c"></div>'; return; }
+          const attrs = `data-act="m" data-m="${m.key}" data-i="${i}"`;
+          if (v == null) html += `<div class="c num none" ${attrs}>-</div>`;
+          else html += `<div class="c num${m.red(v, r) ? ' over' : ''}" ${attrs}>${m.fmt(v)}</div>`;
+          return;
+        }
         const h = col.h;
         if (r.future) { html += '<div class="c hb"></div>'; return; }
         const c = chains[h];
@@ -300,29 +325,22 @@ function render() {
         const k = (c.up[i] ? ' up' : '') + (c.dn[i] ? ' dn' : '');
         const mark = s > 0 ? `<span class="mark${s === SKIP && r.h[h] === NONE ? ' auto' : ''}">${MARK[s]}</span>` : '';
         html += `<div class="c hb${k}" data-act="h" data-i="${i}" data-h="${h}">${mark}</div>`;
-        return;
-      }
-      const m = METRICS.find(x => x.key === col.m);
-      const v = r[m.key];
-      if (r.future) { html += '<div class="c"></div>'; return; }
-      const attrs = `data-act="m" data-m="${m.key}" data-i="${i}"`;
-      if (!m.chain) {
-        if (v == null) html += `<div class="c num none" ${attrs}>-</div>`;
-        else html += `<div class="c num${m.red(v, r) ? ' over' : ''}" ${attrs}>${m.fmt(v)}</div>`;
-        return;
-      }
-      const c = mchains[m.key];
-      const k = (c.up[i] ? ' up' : '') + (c.dn[i] ? ' dn' : '');
-      const inner = v == null
-        ? '<span class="dash">-</span>'
-        : `<span class="pill ${m.red(v, r) ? 'bad' : 'ok'}">${m.fmt(v)}</span>`;
-      html += `<div class="c num ch${v == null ? ' none' : ''}${k}" ${attrs}>${inner}</div>`;
+      });
+      html += '</div>';
     });
-    html += '</div></div>';
+    html += '</div>';
   });
 
   scroller.innerHTML = html;
   scroller.scrollTop = keepTop;
+  scroller.scrollLeft = keepLeft;
+  updateDots();
+}
+
+function updateDots() {
+  const pw = $('.app').clientWidth - DATE_W;
+  const p = scroller.scrollLeft > pw / 2 ? 1 : 0;
+  scroller.querySelectorAll('.corner .dots i').forEach((d, i) => d.classList.toggle('on', i === p));
 }
 
 function scrollToToday() {
@@ -366,7 +384,7 @@ window.addEventListener('pointerup', () => {
   clearLp();
 });
 window.addEventListener('pointercancel', clearLp);
-scroller.addEventListener('scroll', () => { if (lp && !lp.fired) clearLp(); }, { passive: true });
+scroller.addEventListener('scroll', () => { if (lp && !lp.fired) clearLp(); updateDots(); }, { passive: true });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ================= editors ================= */
