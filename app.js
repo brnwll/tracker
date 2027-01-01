@@ -1,8 +1,8 @@
 'use strict';
 
 /* Bump with every release, together with VERSION in sw.js. */
-const APP_VERSION = '28';
-const APP_DATE = '2026-12-31';
+const APP_VERSION = '29';
+const APP_DATE = '2027-01-01';
 
 /* ================= settings ================= */
 const CONFIG = {
@@ -11,7 +11,7 @@ const CONFIG = {
   goalWeight: 165,       // target weight on the goal date (lbs)
   goalDate: '2027-07-20',// target falls in a straight line to the goal; rows end here
   proteinMin: 150,       // grams; only used to turn an old protein number into a check or X
-  priorStreak: [0, 0, 0, 0, 0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
+  priorStreak: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // days already in each habit chain before the start date, by habit
   longPressMs: 450,
   storageKey: 'tracker.v2',
   oldStorageKey: 'tracker.v1',
@@ -74,6 +74,11 @@ const ICONS = [
     '<circle cx="12" cy="12" r="10.6" fill="none" stroke="#e05a52" stroke-width="1.9"/>' +
     '<line x1="4.5" y1="4.5" x2="19.5" y2="19.5" stroke="#e05a52" stroke-width="1.9"/>' +
   '</svg>',
+  '<svg viewBox="0 0 24 24">' +
+    '<path d="M3.6 10.6C4 5.9 9.2 3.3 14.1 4.3c4.8 1 6.9 4.8 5.6 8.8-1 3.3-2 7.2-6.6 7.3-3.1.1-4.8-1.9-6.7-3.4-2-1.7-3-3.3-2.8-6.4z" fill="#8a3427" stroke="#efd2b2" stroke-width="1.7"/>' +
+    '<path d="M7.6 9.4c2.1-1 3.7.5 5.8-.5M8.6 13.6c1.9-.6 3.1.6 5.2-.2" stroke="#c9786a" stroke-width="1.1" fill="none" stroke-linecap="round"/>' +
+    '<circle cx="15.8" cy="14.3" r="2" fill="#f6ead8"/>' +
+  '</svg>',
 ];
 
 const MARK = {
@@ -97,11 +102,11 @@ const WEIGHT_ICON = '<svg viewBox="0 0 24 24" aria-label="Weight"><rect x="3.5" 
 /* Screen order of the columns after Target. Habits are stored by index in ICONS;
    this only decides where each one is shown. */
 const PAGES = [
-  [{ t: 1 }, { m: 'w' }, { h: 3 }, { h: 5 }, { h: 0 }, { h: 2 }, { h: 1 }], // swipe left for the next page
-  [{ h: 4 }, { h: 6 }, { h: 7 }, { h: 8 }],
+  [{ t: 1 }, { m: 'w' }, { h: 3 }, { h: 9 }, { h: 2 }, { h: 1 }], // swipe left for the next page
+  [{ h: 5 }, { h: 0 }, { h: 4 }, { h: 6 }, { h: 7 }, { h: 8 }],
 ];
 /* Short text labels shown instead of the icon, by habit index. */
-const LABELS = { 4: 'CARB', 6: 'NP', 7: 'NF', 8: 'PH' };
+const LABELS = { 5: 'CAL', 0: 'PROT', 4: 'CARB', 6: 'NP', 7: 'NF', 8: 'PH' };
 const habitHead = h => LABELS[h] ? `<span class="htext">${LABELS[h]}</span>` : ICONS[h];
 const HABIT_ORDER = PAGES.flat().filter(c => 'h' in c).map(c => c.h);
 const colWidth = c => ('h' in c ? 'minmax(0, .82fr)' : 'minmax(0, 1.15fr)');
